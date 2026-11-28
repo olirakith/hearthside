@@ -41,14 +41,25 @@ local function SortEntries(entries)
         return a.at < b.at
     end)
 end
+-- Through a loading screen the client may name the new zone, the old one, then the new one again
+-- within a second or two: an arrival replaced that quickly was only the loading screen's.
+local FLICKER = 3
+local function Settle(entries)
+    for i = #entries - 1, 1, -1 do
+        local e, after = entries[i], entries[i + 1]
+        if e.kind == "ZONE" and after.kind == "ZONE" and after.at >= e.at and after.at - e.at <= FLICKER then
+            table.remove(entries, i)
+        end
+    end
+end
 local function NewDay(key, at)
     return { key = key, firstAt = at, lastAt = at, playSeconds = 0, sessions = 0,
         startLevel = Level(), endLevel = Level(), xpGained = 0, quests = 0, bosses = 0,
-        deaths = 0, kills = Log.killBase ~= nil and 0 or nil, entries = {}, companions = {} }
+        deaths = 0, kills = Log.killBase ~= nil and 0 or nil, entries = {}, companions = {}, rivals = {} }
 end
 local kinds = { LOGIN = true, ZONE = true, QUEST = true, LEVEL = true, DEATH = true,
-    KILLS = true, GROUP = true, DUNGEON = true }
-local textFields = { "zone", "subzone", "title", "killer", "name", "class" }
+    KILLS = true, GROUP = true, DUNGEON = true, VICTORY = true }
+local textFields = { "zone", "subzone", "title", "killer", "killerClass", "name", "class" }
 local numberFields = { "mapID", "questID", "level", "seconds", "killerLevel", "since", "count", "id", "kills", "total" }
 local function CleanEntry(raw)
     raw = Tab(raw)
@@ -57,7 +68,7 @@ local function CleanEntry(raw)
     local e = { kind = kind, at = at }
     for _, k in ipairs(textFields) do e[k] = Text(raw[k]) end
     for _, k in ipairs(numberFields) do e[k] = Num(raw[k]) end
-    for _, k in ipairs({ "first", "guessed", "killerElite", "done" }) do e[k] = Yes(raw[k]) or nil end
+    for _, k in ipairs({ "first", "guessed", "killerElite", "killerPlayer", "done" }) do e[k] = Yes(raw[k]) or nil end
     if kind == "DUNGEON" then
         if not e.id then return nil end
         e.since, e.kills, e.bosses, e.companions = e.since or at, e.kills or 0, {}, {}
@@ -72,7 +83,8 @@ local function CleanEntry(raw)
             name = Text(name)
             if name then e.companions[#e.companions + 1] = name end
         end
-    elseif kind == "KILLS" and not e.count then return nil end
+    elseif kind == "KILLS" and not e.count then return nil
+    elseif kind == "VICTORY" and not e.name then return nil end
     return e
 end
 local function Sanitize(raw)
@@ -92,11 +104,17 @@ local function Sanitize(raw)
                     local e = CleanEntry(rawEntry)
                     if e then clean.entries[#clean.entries + 1] = e end
                 end
-                SortEntries(clean.entries); TrimEntries(clean.entries)
+                SortEntries(clean.entries); Settle(clean.entries); TrimEntries(clean.entries)
                 for name, mate in pairs(Tab(day.companions)) do
                     name, mate = Text(name), Tab(mate)
                     if name and Num(mate.seconds) then clean.companions[name] = {
                         seconds = Num(mate.seconds), class = Text(mate.class), level = Num(mate.level) } end
+                end
+                for name, rival in pairs(Tab(day.rivals)) do
+                    name, rival = Text(name), Tab(rival)
+                    local killedMe, beaten = Num(rival.killedMe) or 0, Num(rival.beaten) or 0
+                    if name and killedMe + beaten > 0 then clean.rivals[name] = { killedMe = killedMe, beaten = beaten,
+                        class = Text(rival.class), level = Num(rival.level), lastAt = Num(rival.lastAt) } end
                 end
                 data.days[key] = clean
             end
@@ -150,22 +168,77 @@ local function NPC(unit)
     return (kind == "Creature" or kind == "Vehicle") and Num(tonumber(id)) or nil
 end
 local function Hostile(unit, attacking)
-    if not Yes(Call(_G.UnitCanAttack, "player", unit)) then return nil end
+    if not Yes(Call(_G.UnitCanAttack, "player", unit)) then
+        -- A town guard turning on the player may still read as not attackable: a monster on the
+        -- player that is not friendly to them is the killer all the same.
+        local reaction = Call(_G.UnitReaction, unit, "player")
+        if not attacking or Hidden(reaction) or type(reaction) ~= "number" or reaction > 4
+            or Call(_G.UnitIsPlayer, unit) ~= false then return nil end
+    end
     if attacking and not Yes(Call(_G.UnitIsUnit, unit .. "target", "player")) then return nil end
     local name = Text(Call(_G.UnitName, unit))
     if not name then return nil end
+    if Yes(Call(_G.UnitIsPlayer, unit)) then
+        local rival = MS.JourneyRivals and MS.JourneyRivals:Read(unit, Now())
+        if not rival then return nil end
+        return { killer = rival.name, killerClass = rival.class, killerLevel = rival.level and math.max(0, rival.level), killerPlayer = true }
+    end
     local class = Text(Call(_G.UnitClassification, unit))
     return { killer = name, killerLevel = Num(Call(_G.UnitLevel, unit)),
         killerElite = class == "elite" or class == "rareelite" or class == "worldboss" or nil }
 end
+local function FromRival(rival, guessed)
+    return { killer = rival.name, killerClass = rival.class, killerLevel = rival.level and math.max(0, rival.level),
+        killerPlayer = true, guessed = guessed or nil }
+end
+-- An enemy player on the player now, then one who was a moment ago, then a monster on the player,
+-- then guesses: the enemy player of the last seconds, the last hostile targeted.
+-- What stood around the player at the last death, for /aj pvp: the units on the player.
+local function Trace()
+    local lines = {}
+    local function Look(unit)
+        if #lines >= 8 or not Yes(Call(_G.UnitExists, unit)) then return end
+        local reaction = Call(_G.UnitReaction, unit, "player")
+        lines[#lines + 1] = string.format("%s %s player=%s attackable=%s reaction=%s onMe=%s", unit,
+            tostring(Text(Call(_G.UnitName, unit)) or "?"), tostring(Yes(Call(_G.UnitIsPlayer, unit))),
+            tostring(Yes(Call(_G.UnitCanAttack, "player", unit))), tostring(not Hidden(reaction) and reaction or "?"),
+            tostring(Yes(Call(_G.UnitIsUnit, unit .. "target", "player"))))
+    end
+    Look("target")
+    for i = 1, 40 do Look("nameplate" .. i) end
+    return table.concat(lines, "\n")
+end
 local function Killer(at)
-    local found = Hostile("target", true)
-    if found then return found end
-    for i = 1, 40 do found = Hostile("nameplate" .. i, true); if found then return found end end
+    Log.deathTrace = Trace()
+    local monster
+    for _, unit in ipairs({ "target" }) do
+        local found = Hostile(unit, true)
+        if found and found.killerPlayer then return found end
+        monster = monster or found
+    end
+    for i = 1, 40 do
+        local found = Hostile("nameplate" .. i, true)
+        if found and found.killerPlayer then return found end
+        monster = monster or found
+    end
+    local rival, recent = nil, nil
+    if MS.JourneyRivals then rival, recent = MS.JourneyRivals:Killer(at) end
+    if rival and recent then return FromRival(rival) end
+    if monster then return monster end
+    if rival then return FromRival(rival, true) end
     if Log.lastHostile and at >= Log.lastHostile.at and at - Log.lastHostile.at <= 10 then
-        found = Log.lastHostile; found.guessed = true; return found
+        local found = Log.lastHostile; found.guessed = true; return found
     end
     return {}
+end
+-- How often today the player and that enemy player met for good.
+local function Rival(day, name, class, level, at, field)
+    if not day or not name then return end
+    day.rivals = day.rivals or {}
+    local rival = day.rivals[name] or { killedMe = 0, beaten = 0 }
+    rival[field] = rival[field] + 1
+    rival.class, rival.level, rival.lastAt = class or rival.class, level or rival.level, at
+    day.rivals[name] = rival
 end
 local function Stat(id)
     local value = Call(_G.GetStatistic, id)
@@ -313,6 +386,23 @@ local function FillZone()
     if not current then return end
     current.zone = current.zone or Text(Call(_G.GetZoneText))
     current.mapID = PlaceMap() or current.mapID
+    -- The login line written before the client knew the place takes it now.
+    local login = Log.login
+    if login and current.zone then
+        Log.login = nil
+        if not login.entry.zone then
+            login.entry.zone, login.entry.mapID = current.zone, login.entry.mapID or current.mapID
+            Notify("UPDATE", login.entry, login.day)
+        end
+    end
+end
+-- A place's name in the client's language, read from its zone map, so a day written in another
+-- language reads in this one; the name saved at the time otherwise (a cave, an instance).
+function Log.PlaceName(mapID, saved)
+    local info = type(mapID) == "number" and Call(_G.C_Map and C_Map.GetMapInfo, mapID)
+    local types = _G.Enum and Enum.UIMapType or {}
+    local name = type(info) == "table" and info.mapType == (types.Zone or 3) and Text(info.name)
+    return name or Text(saved)
 end
 local function XP(at)
     local xp, level, maximum = Num(Call(_G.UnitXP, "player")), Level(), Num(Call(_G.UnitXPMax, "player"))
@@ -397,14 +487,36 @@ function Log:OnSessionEvent(kind, detail, metadata, now)
     if kind == "SESSION_STARTED" then
         RefreshZone(at, detail, metadata)
         day.sessions = day.sessions + 1
-        Add(Location({ kind = "LOGIN", at = at }))
+        local e = Location({ kind = "LOGIN", at = at })
+        local added = Add(e)
+        self.login = not e.zone and added and { entry = e, day = added } or nil
     elseif kind == "ZONE_ENTERED" then
         local from = self.current and self.current.zone
         PollKills(at); RefreshZone(at, detail, metadata); Dungeon(at)
         if OnTaxi() then
             self.flight = self.flight or { from = from, at = at }
         else
-            Add(Location({ kind = "ZONE", at = at, first = FirstVisit(at) }))
+            -- An arrival taken back by the next one within FLICKER was the loading screen's; when the
+            -- next one only goes back where the player was, neither is an arrival.
+            local arrival = self.arrival
+            self.arrival = nil
+            local retracted = arrival and day.entries[#day.entries] == arrival.entry
+                and at >= arrival.entry.at and at - arrival.entry.at <= FLICKER
+            if retracted then
+                table.remove(day.entries)
+                from = arrival.from
+                -- A first visit taken back stays a first visit when the player does arrive.
+                if arrival.entry.first then self.heldFirst = arrival.entry.mapID end
+                Notify("STATS", nil, day)
+            end
+            local current = self.current or {}
+            if not (retracted and from and from == current.zone) then
+                local first = FirstVisit(at) or (current.mapID and self.heldFirst == current.mapID) or nil
+                self.heldFirst = nil
+                local e = Location({ kind = "ZONE", at = at, first = first })
+                Add(e)
+                self.arrival = { entry = e, from = from }
+            end
         end
     elseif kind == "QUEST_TURNED_IN" then
         day.quests = day.quests + 1
@@ -418,7 +530,9 @@ function Log:OnSessionEvent(kind, detail, metadata, now)
     elseif kind == "DEATH" then
         local e = Location({ kind = "DEATH", at = at, subzone = self.current and self.current.subzone })
         for k, v in pairs(Killer(at)) do if k ~= "at" then e[k] = v end end
-        day.deaths = day.deaths + 1; Add(e)
+        day.deaths = day.deaths + 1
+        if e.killerPlayer then Rival(day, e.killer, e.killerClass, e.killerLevel, at, "killedMe") end
+        Add(e)
     end
 end
 local function CaptureBoss()
@@ -508,6 +622,15 @@ function Log:Initialize()
     day = DayAt(self.tickAt)
     if day and self.killBase ~= nil then day.kills = day.kills or 0 end
     Group(self.tickAt, true); Dungeon(self.tickAt)
+    if MS.JourneyRivals then
+        MS.JourneyRivals:Listen(function(rival, at)
+            local today = DayAt(at)
+            if not today then return end
+            local level = rival.level and math.max(0, rival.level)
+            Rival(today, rival.name, rival.class, level, at, "beaten")
+            Add(Location({ kind = "VICTORY", at = at, name = rival.name, class = rival.class, level = level }))
+        end, "dayLog")
+    end
     self.events = Call(_G.CreateFrame, "Frame")
     if self.events then
         Call(self.events.SetScript, self.events, "OnEvent", Event)
@@ -539,6 +662,7 @@ function Log:Day(key)
     return key and self.data and self.data.days[key] or nil
 end
 function Log:TodayKey() return Key(Now()) end
+function Log:DeathTrace() return self.deathTrace end
 function Log:Current()
     local c = self.current or {}
     return { zone = c.zone, subzone = c.subzone, mapID = c.mapID, since = c.since }

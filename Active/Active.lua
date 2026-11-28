@@ -212,6 +212,15 @@ A.commands.questiedb = function()
     end
 end
 
+A.commands.pvp = function()
+    if MS.JourneyRivals then
+        local trace = MS.JourneyDayLog and MS.JourneyDayLog:DeathTrace()
+        local report = MS.JourneyRivals:Report() .. "\nlastDeath\n" .. (trace and trace ~= "" and trace or "-")
+        MS.Diagnostics:ShowCopyableReport(MS.L.ACTIVE_PROBE_TITLE, report, "ACTIVE_RIVALS",
+            MS.L.ACTIVE_DIAG_INSTRUCTION)
+    end
+end
+
 SLASH_AZEROTHJOURNEYACTIVE1 = "/aj"
 SLASH_AZEROTHJOURNEYACTIVE2 = "/journey"
 SLASH_AZEROTHJOURNEYACTIVE3 = "/hearthside"

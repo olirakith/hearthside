@@ -4,7 +4,7 @@ local MS = _G.MS
 -- Newest facts on top, a dungeon as one block that opens on its bosses, the day's numbers on the right.
 -- Every animation is optional decoration (JourneyMotion): the page reads the same without it.
 MS.JourneyDayView = { visible = false, dirty = true, refreshCount = 0, rows = {}, dayButtons = {},
-    bossRows = {}, mates = {}, open = nil, pending = {} }
+    bossRows = {}, mates = {}, rivalLines = {}, open = nil, pending = {} }
 local View = MS.JourneyDayView
 
 local GUTTER, ICON, GAP = 46, 26, 10
@@ -16,6 +16,7 @@ local ICONS = {
     LEVEL = "Interface\\Icons\\Spell_ChargePositive", DEATH = "Interface\\Icons\\Ability_Rogue_FeignDeath",
     KILLS = "Interface\\Icons\\Ability_DualWield", GROUP = "Interface\\Icons\\Spell_Holy_PrayerOfHealing02",
     DUNGEON = "Interface\\Icons\\INV_Misc_Head_Dragon_01", INK = "Interface\\Icons\\INV_Misc_Book_09",
+    VICTORY = "Interface\\Icons\\Ability_Warrior_Challange",
 }
 local TONES = { DEATH = { .88, .45, .35 }, LEVEL = { .44, .61, .91 }, QUEST = { .93, .73, .39 },
     DUNGEON = { .79, .54, .90 }, NOW = { .49, .83, .44 } }
@@ -71,12 +72,31 @@ local function ClassName(class)
     return type(names) == "table" and class and names[class] or nil
 end
 
+-- An enemy player: the name in their class colour, hidden while broadcasting.
+function View:Enemy(name, class)
+    if Hidden() or type(name) ~= "string" or name == "" then return MS.L.JOURNEY_DAY_ENEMY_HIDDEN end
+    local hex = ClassHex(class)
+    return hex and Paint(name, hex) or name
+end
+
+-- "Chaman, niveau 39": what is known of someone, nil when nothing is.
+function View:ClassLevel(class, level)
+    local parts = {}
+    parts[#parts + 1] = ClassName(class)
+    if type(level) == "number" then
+        parts[#parts + 1] = string.format(MS.L.JOURNEY_DAY_LEVEL_SHORT, level > 0 and tostring(level) or "??")
+    end
+    return #parts > 0 and table.concat(parts, ", ") or nil
+end
+
 -- What one line of the feed says: { icon, title, meta, tone }. Pure: the tests read it.
 function View:Describe(entry, ordinal)
     local L, kind = MS.L, entry.kind
-    local zone = type(entry.zone) == "string" and entry.zone or ""
+    local log = MS.JourneyDayLog
+    local zone = (log and log.PlaceName and log.PlaceName(entry.mapID, entry.zone))
+        or (type(entry.zone) == "string" and entry.zone) or ""
     if kind == "LOGIN" then
-        return { icon = ICONS.LOGIN, title = string.format(L.JOURNEY_DAY_LOGIN, zone),
+        return { icon = ICONS.LOGIN, title = zone ~= "" and string.format(L.JOURNEY_DAY_LOGIN, zone) or L.JOURNEY_DAY_LOGIN_NOWHERE,
             meta = string.format(L.JOURNEY_DAY_LOGIN_META, ordinal or 1) }
     elseif kind == "ZONE" then
         local flown = type(entry.from) == "string" and string.format(L.JOURNEY_DAY_FLIGHT_META, entry.from) or nil
@@ -102,7 +122,11 @@ function View:Describe(entry, ordinal)
         local place = type(entry.subzone) == "string" and entry.subzone ~= "" and entry.subzone ~= zone
             and (zone .. ", " .. entry.subzone) or zone
         local meta
-        if type(entry.killer) == "string" and entry.killer ~= "" then
+        if entry.killerPlayer then
+            local who, facts = self:Enemy(entry.killer, entry.killerClass), self:ClassLevel(entry.killerClass, entry.killerLevel)
+            if facts then who = who .. ", " .. facts end
+            meta = string.format(entry.guessed and L.JOURNEY_DAY_KILLED_GUESS or L.JOURNEY_DAY_KILLED_BY, who)
+        elseif type(entry.killer) == "string" and entry.killer ~= "" then
             local who = entry.killer
             if type(entry.killerLevel) == "number" then
                 who = who .. ", " .. string.format(L.JOURNEY_DAY_LEVEL_SHORT,
@@ -117,6 +141,11 @@ function View:Describe(entry, ordinal)
         local count = tonumber(entry.count) or 0
         local text = string.format(count == 1 and L.JOURNEY_DAY_KILLS_ONE or L.JOURNEY_DAY_KILLS_MANY, count)
         return { icon = ICONS.KILLS, title = Paint(text, GOLD), meta = zone ~= "" and zone or nil }
+    elseif kind == "VICTORY" then
+        local facts = self:ClassLevel(entry.class, entry.level)
+        local meta = facts and zone ~= "" and (facts .. " · " .. zone) or facts or (zone ~= "" and zone or nil)
+        return { icon = ICONS.VICTORY, title = string.format(L.JOURNEY_DAY_VICTORY, self:Enemy(entry.name, entry.class)),
+            meta = meta, tone = TONES.DEATH }
     elseif kind == "INK" then
         return { icon = ICONS.INK, title = string.format(L.INK_PARCOURS_FINISHED, Paint(entry.title or "?", GOLD), entry.author or "?"),
             tone = TONES.QUEST }
@@ -372,7 +401,9 @@ function View:CreateSide()
     end
     local mates = Card()
     mates.label = Label(mates, "SECONDARY", "textSecondary")
-    self.side = { time = time, level = level, numbers = numbers, mates = mates, cards = cards }
+    local rivals = Card()
+    rivals.label = Label(rivals, "SECONDARY", "textSecondary")
+    self.side = { time = time, level = level, numbers = numbers, mates = mates, rivals = rivals, cards = cards }
 end
 
 function View:Layout(rect)
@@ -514,7 +545,8 @@ function View:PlaceIndex(x, y, width, strip)
                 button.back = Fill(button, "BACKGROUND", "parchmentDark"); button.back:SetAllPoints(button)
                 button.name = Label(button, "BODY", "textPrimary"); button.note = Label(button, "SECONDARY", "textSecondary")
                 button:SetScript("OnClick", function(self_)
-                    View.selected = self_.key ~= today and self_.key or nil
+                    -- Today read at the click: a button made before midnight must not keep that day as today.
+                    View.selected = self_.key ~= View:TodayKey() and self_.key or nil
                     View.open, View.selectedBoss = nil, nil
                     View:Invalidate()
                 end)
@@ -675,6 +707,7 @@ function View:PlaceFeed(day, x, y, width)
         used = used + 1
         local row = self:Row(used)
         row.entry, row.dungeon = item.entry, nil
+        self:HideInside(row)
         if item.pause then
             y = y + self:PlacePause(row, item.pause, x, y, width)
         elseif item.entry.kind == "DUNGEON" then
@@ -767,6 +800,11 @@ function View:PlaceDungeon(row, entry, x, y, width)
     if open then height = height + self:PlaceInside(row, entry, bosses, textX, height, width - textX - 12) end
     Box(row, self.content, x, y, width, height)
     return height + 6
+end
+
+-- The boss lines live on the dungeon's row: closed, or the row given to another fact, they go.
+function View:HideInside(row)
+    for _, line in ipairs(self.bossRows[row] or {}) do line:Hide() end
 end
 
 -- Inside an opened dungeon: the chosen boss on a lit stand, the list of bosses with their times.
@@ -911,16 +949,79 @@ function View:PlaceSide(day, today, x, y, width)
                 local hex = not Hidden() and ClassHex(mate.class)
                 local name = self:Name(mate.name)
                 Place(line.time, line, inner - 64, 4, 64, self:Duration(mate.seconds))
-                Place(line.name, line, 30, 4, inner - 100, hex and Paint(name, hex) or name)
-                Box(line, card, 13, h, inner, 26)
-                h = h + 28
+                local rowHeight = math.max(26, Place(line.name, line, 30, 4, inner - 100, hex and Paint(name, hex) or name) + 8)
+                Box(line, card, 13, h, inner, rowHeight)
+                h = h + rowHeight + 2
             elseif line then
                 line:Hide()
             end
         end
         Box(card, self.content, x, y, width, h + 8); y = y + h + 8 + 10
     end
-    return y
+    return self:PlaceRivals(day, x, y, width)
+end
+
+-- Enemy players of the day: those the player beat and those who killed the player, most met first.
+function View:Rivals(day)
+    local list = {}
+    for name, info in pairs(day and type(day.rivals) == "table" and day.rivals or {}) do
+        if type(info) == "table" then
+            local killedMe, beaten = tonumber(info.killedMe) or 0, tonumber(info.beaten) or 0
+            if killedMe + beaten > 0 then list[#list + 1] = { name = name, class = info.class, level = info.level,
+                killedMe = killedMe, beaten = beaten, lastAt = tonumber(info.lastAt) or 0 } end
+        end
+    end
+    table.sort(list, function(a, b)
+        local ta, tb = a.killedMe + a.beaten, b.killedMe + b.beaten
+        if ta ~= tb then return ta > tb end
+        return a.lastAt > b.lastAt
+    end)
+    return list
+end
+
+function View:RivalNote(rival)
+    local L, parts = MS.L, {}
+    if rival.beaten > 0 then parts[#parts + 1] = string.format(L.JOURNEY_DAY_RIVAL_BEATEN, rival.beaten) end
+    if rival.killedMe > 0 then parts[#parts + 1] = string.format(L.JOURNEY_DAY_RIVAL_KILLED_ME, rival.killedMe) end
+    return table.concat(parts, " · ")
+end
+
+function View:PlaceRivals(day, x, y, width)
+    local card, inner = self.side.rivals, width - 26
+    local rivals = self:Rivals(day)
+    if #rivals == 0 then
+        card:Hide()
+        for _, line in ipairs(self.rivalLines) do line:Hide() end
+        return y
+    end
+    local h = 10 + Place(card.label, card, 13, 10, inner, MS.L.JOURNEY_DAY_FACE_TO_FACE) + 6
+    for index = 1, math.max(math.min(#rivals, 6), #self.rivalLines) do
+        local line, rival = self.rivalLines[index], index <= 6 and rivals[index]
+        if rival then
+            if not line then
+                line = CreateFrame("Frame", nil, card)
+                line.icon = line:CreateTexture(nil, "ARTWORK"); line.icon:SetSize(22, 22); line.icon:SetPoint("TOPLEFT", line, "TOPLEFT", 0, -3)
+                line.name = Label(line, "BODY", "textPrimary"); line.note = Label(line, "SECONDARY", "textSecondary")
+                self.rivalLines[index] = line
+            end
+            local coords = type(_G.CLASS_ICON_TCOORDS) == "table" and rival.class and _G.CLASS_ICON_TCOORDS[rival.class]
+            if coords and not Hidden() then
+                line.icon:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+                line.icon:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+            else
+                line.icon:SetTexture(ICONS.VICTORY); line.icon:SetTexCoord(.08, .92, .08, .92)
+            end
+            local nameHeight = Place(line.name, line, 30, 2, inner - 30, self:Enemy(rival.name, rival.class))
+            local noteHeight = Place(line.note, line, 30, 2 + nameHeight + 1, inner - 30, self:RivalNote(rival))
+            local rowHeight = math.max(28, nameHeight + noteHeight + 7)
+            Box(line, card, 13, h, inner, rowHeight)
+            h = h + rowHeight + 2
+        elseif line then
+            line:Hide()
+        end
+    end
+    Box(card, self.content, x, y, width, h + 8)
+    return y + h + 8 + 10
 end
 
 -- The level card; also moves the experience bar when experience comes in while the page is open.

@@ -1,5 +1,49 @@
 # Hearthside
 
+## 0.3.0-beta.5
+
+*(Français plus bas.)*
+
+### Face to face in Parcours (new)
+- When an enemy player kills you, the day says who: name, class and level. A town guard that kills you is named too.
+- When you defeat an enemy player, the day notes the victory, even if you both fall in the same second.
+- A **Face to face** block under **With you** counts, for each enemy of the day, how many times they killed you and how many times you beat them.
+- Hearthside only reads what the game shows you: your target, the unit under your mouse and nameplates around you.
+
+### Fixed
+- Parcours: after midnight, the button of the day before opened today's page again. It now opens yesterday.
+- Parcours: places are named in your game's language, even for days written in another one.
+- Parcours: a login made before the game knew where you were now shows the place as soon as it is known.
+- Parcours: long names of the players with you wrap instead of being cut.
+- Parcours: a loading screen that names the zones twice now gives a single arrival.
+- Dungeons: the boss list closes with the dungeon map.
+
+### Good to know
+- Something breaks? Tell me on Discord, with a screenshot.
+
+---
+
+## 0.3.0-beta.5 (français)
+
+### Face à face dans Parcours (nouveau)
+- Quand un joueur adverse vous tue, la journée dit qui : nom, classe et niveau. Un garde de ville qui vous tue est nommé aussi.
+- Quand vous battez un joueur adverse, la journée note la victoire, même si vous tombez tous les deux dans la même seconde.
+- Un bloc **Face à face** sous **Avec toi** compte, pour chaque adversaire du jour, combien de fois il vous a tué et combien de fois vous l'avez vaincu.
+- Hearthside lit seulement ce que le jeu vous montre : votre cible, l'unité sous la souris et les barres de nom autour de vous.
+
+### Corrigé
+- Parcours : après minuit, le bouton de la veille rouvrait la page du jour. Il ouvre maintenant celle d'hier.
+- Parcours : les lieux sont nommés dans la langue de votre jeu, même pour des journées écrites dans une autre.
+- Parcours : une connexion faite avant que le jeu sache où vous étiez affiche le lieu dès qu'il est connu.
+- Parcours : les noms trop longs des joueurs avec vous passent à la ligne au lieu d'être coupés.
+- Parcours : un écran de chargement qui annonce deux fois les zones ne donne plus qu'une seule arrivée.
+- Donjons : la liste des boss se ferme avec le plan du donjon.
+
+### À savoir
+- Un souci ? Dites-le-moi sur Discord, avec une capture.
+
+---
+
 ## 0.3.0-beta.4
 
 *(Français plus bas.)*

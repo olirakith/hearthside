@@ -14,9 +14,18 @@ local MOMENTS = { ZONE_ENTERED = "JOURNEY_NOTE_ZONE", LEVEL_UP = "JOURNEY_NOTE_L
 -- The last notable moments, oldest first, as one short paragraph.
 function Note:Story(events)
     local moments = {}
-    for _, event in ipairs(events or {}) do
-        local key = MOMENTS[event.type]
-        local text = key and string.format(MS.L[key], tostring(event.detail or ""))
+    events = events or {}
+    for index, event in ipairs(events) do
+        -- A zone named again a moment later, through a loading screen, was not a stop on the road.
+        local after = events[index + 1]
+        local passing = event.type == "ZONE_ENTERED" and after and after.type == "ZONE_ENTERED"
+            and type(event.timestamp) == "number" and type(after.timestamp) == "number"
+            and after.timestamp - event.timestamp <= 3
+        local key = not passing and MOMENTS[event.type]
+        local detail = event.detail
+        local log = MS.JourneyDayLog
+        if event.type == "ZONE_ENTERED" and log and log.PlaceName then detail = log.PlaceName(event.mapID, detail) or detail end
+        local text = key and string.format(MS.L[key], tostring(detail or ""))
         if text and text ~= moments[#moments] then moments[#moments + 1] = text end
     end
     if #moments == 0 then return MS.L.JOURNEY_NOTE_START end
