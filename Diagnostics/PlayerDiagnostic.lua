@@ -102,6 +102,8 @@ function D:Read()
     local data = { runtime=Enum(runtime.state, runtimeStates), operational=runtime.enabled == true,
         migrationConflict=loaded and loaded("MultiScreen_Forever") == true or false, pixel=self:ReadPixelTransport(),
         runtimeReason=Reason(runtime.invalidatedReason or runtime.lastEnableError),
+        scaleSignalsIgnored=Number(runtime.scaleSignalsIgnored),
+        metricsWaits=Number(runtime.metricsWaits),
         layoutValid=layout ~= nil, layoutReason=Reason(layoutError), span=Dimensions(layout and layout.span),
         game=Dimensions(layout and layout.game), workspace=Dimensions(layout and layout.workspace),
         contract={ ready=contract ~= nil, valid=safety and safety.validTopology == true and safety.anchorMatches == true or false,
@@ -193,6 +195,8 @@ function D:BuildReport()
     lines[#lines+1]="WoW build/interface: " .. v.build .. "/" .. (v.interface or "unknown")
     lines[#lines+1]="Release: " .. v.addon .. "; BuildIdentifier: " .. v.buildID
     lines[#lines+1]="Runtime: " .. data.runtime .. (data.runtimeReason and " (" .. data.runtimeReason .. ")" or "")
+        .. ((data.scaleSignalsIgnored or 0) > 0 and ("; UI_SCALE_CHANGED ignored (unchanged): " .. data.scaleSignalsIgnored) or "")
+        .. ((data.metricsWaits or 0) > 0 and ("; UI not yet sized, waits: " .. data.metricsWaits) or "")
     if data.migrationConflict then lines[#lines+1]="Migration: CONFLICT" end
     local pixel=data.pixel
     lines[#lines+1]=""
@@ -219,6 +223,14 @@ function D:BuildReport()
     Section("PLAYER_DIAG_EVENTS")
     for _, item in ipairs(self:GetEvents()) do
         lines[#lines+1]=string.format("+%.1fs %s %s%s", item.at, item.category, item.event, item.reason and " (" .. item.reason .. ")" or "")
+    end
+    if type(MS.Diagnostics.GeometryLines) == "function" then
+        lines[#lines+1]=""
+        for _, line in ipairs(MS.Diagnostics:GeometryLines()) do lines[#lines+1]=line end
+    end
+    if MS.LaunchJournal then
+        Section("PLAYER_DIAG_LAUNCH_JOURNAL")
+        for _, line in ipairs(MS.LaunchJournal:Report()) do lines[#lines+1]=line end
     end
     return table.concat(lines,"\n")
 end

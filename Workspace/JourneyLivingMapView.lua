@@ -113,6 +113,7 @@ function Map:Create(parent)
 		self.playerButton:SetScript("OnClick", function()
 		Map:GoToPlayer()
 	end)
+	if MS.JourneyMapSearch then MS.JourneyMapSearch:Create(self) end
 	self.mapPanel = CreateFrame("Frame", nil, frame)
 	-- Quests to pick up (QuestieDB) take the right column in place of the player's own quests.
 	self.offersButton = Button(frame, "", 230)
@@ -303,7 +304,8 @@ function Map:Layout(region)
 	end
 	self.breadcrumb:ClearAllPoints()
 	self.breadcrumb:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 14, -8)
-	self.breadcrumb:SetSize(math.max(100, width - 140), 26)
+	local searchWidth = MS.JourneyMapSearch and MS.JourneyMapSearch:Layout(width) or 0
+	self.breadcrumb:SetSize(math.max(100, width - 140 - searchWidth), 26)
 		self.playerButton:ClearAllPoints()
 	self.playerButton:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", -12, -7)
 	self.mapPanel:ClearAllPoints()
@@ -431,6 +433,7 @@ function Map:RefreshZoneStrip()
     self.zoneStrip:ClearAllPoints(); self.zoneStrip:SetPoint("TOPLEFT", self.canvas, "BOTTOMLEFT", 0, -8)
     self.zoneStrip:SetSize(self.canvas:GetWidth(), 24 * MS.JourneySettings:Get("textScale"))
     self:PlaceOffersButton()
+    if MS.JourneyMapSearch then MS.JourneyMapSearch:Place(self, spare) end
     local zoneID = Data:LocalZone(self.mapID)
     local info = Data:Info(zoneID or self.mapID)
     local parts = { info and info.name or MS.L.JOURNEY_MAP_UNKNOWN_ZONE }
@@ -784,6 +787,7 @@ function Map:RenderSidebar()
 	for _, row in ipairs(self.rows) do
 		row:Hide()
 	end
+	if MS.JourneyDungeonTracker then MS.JourneyDungeonTracker:Hide() end
 	self.rowCount, self.rowY = 0, 0
 	if dungeon then
 		local ok, err = pcall(MS.JourneyDungeonPanel.Render, MS.JourneyDungeonPanel, self, dungeon)

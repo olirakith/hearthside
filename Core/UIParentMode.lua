@@ -141,7 +141,12 @@ function Mode:Arm(signal)
     local ready, reason = self:BootstrapReady()
     if not ready then self.lastArmRefusal = reason; Note(self, "ARM_REFUSED", reason); return end
     local layout, layoutError = MS.LayoutEngine:Build()
-    if not layout then self.lastArmRefusal = layoutError; Note(self, "ARM_REFUSED", layoutError); return end
+    if not layout then
+        self.lastArmRefusal = layoutError
+        Note(self, "ARM_REFUSED", layoutError)
+        if layoutError == "METRICS_NOT_SETTLED" then MS.Runtime:ScheduleMetricsRetry() end
+        return
+    end
     local applied, applyError = MS.UIParentViewport:Apply(layout, signal)
     if not applied then
         self.lastArmRefusal = applyError
@@ -162,13 +167,16 @@ end
 -- runtime's display check.
 function Mode:OnDisplaySizeChanged()
     self:Signal("DISPLAY_SIZE_CHANGED")
-    local function Settled()
-        if not self:IsViewport() then return end
-        self:Arm("DISPLAY_SIZE_CHANGED")
-        self:EstablishSession("DISPLAY_SIZE_CHANGED")
-        self:Verify("DISPLAY_SIZE_CHANGED")
-    end
+    local function Settled() self:Settle("DISPLAY_SIZE_CHANGED") end
     if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(0, Settled) else Settled() end
+end
+
+-- Also the runtime's retry once the UI has followed the window (METRICS_RETRY).
+function Mode:Settle(signal)
+    if not self:IsViewport() then return end
+    self:Arm(signal)
+    self:EstablishSession(signal)
+    self:Verify(signal)
 end
 
 -- The GAME viewport is only coherent with an ACTIVE runtime: start it, or
@@ -203,7 +211,14 @@ function Mode:Verify(signal)
     if verdict == "MATCHED" then return end
     self.driftCount = self.driftCount + 1
     if InCombat() then self.pendingVerify = signal; Note(self, "DRIFT_COMBAT", verdict); return end
-    local layout = MS.LayoutEngine:Build()
+    local layout, layoutError = MS.LayoutEngine:Build()
+    -- A UI still following the window is not a lasting drift: look again before restoring.
+    local runtime = MS.Runtime
+    if layoutError == "METRICS_NOT_SETTLED" and runtime.metricsRetries < runtime.METRICS_RETRY_LIMIT then
+        Note(self, "DRIFT_WAIT", verdict)
+        runtime:ScheduleMetricsRetry()
+        return
+    end
     local reapplied = layout and viewport:Apply(layout, "DRIFT:" .. tostring(signal))
     if reapplied then self.reapplyCount = self.reapplyCount + 1 end
     Note(self, "DRIFT", verdict .. (reapplied and ":REAPPLIED" or ":FAILED"))

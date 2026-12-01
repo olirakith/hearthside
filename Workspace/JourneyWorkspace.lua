@@ -6,7 +6,7 @@ local Journey = MS.JourneyWorkspace
 Journey.BOTTOM_SAFE_INSET = 28
 -- The Parcours tab shows the page of the day; the older progression view stays as a fallback.
 local function Parcours() return MS.JourneyDayView or MS.JourneyProgressionView end
-local VIEWS = { "MAP", "QUESTS", "PROGRESSION", "CHRONICLES", "INK", "INVENTORY", "SETTINGS" }
+local VIEWS = { "MAP", "QUESTS", "PROGRESSION", "CHRONICLES", "CONTACTS", "INK", "INVENTORY", "SETTINGS" }
 
 local function ChronicleUI(target, method, ...)
     return target and type(target[method]) == "function"
@@ -104,6 +104,7 @@ function Journey:Create()
     MS.MapView:Create(parent)
     MS.InventoryView:Create(parent)
     if MS.Ink and MS.Ink.Tab then MS.Ink.Tab:Create(parent) end
+    if MS.JourneyContactsView then MS.JourneyContactsView:Create(parent) end
     if not (MS.Config and MS.Config.chroniclesPaused) then
         self.chroniclesViewReady = ChronicleUI(MS.ChroniclesView, "Create", parent)
         self.chroniclesToastReady = ChronicleUI(MS.ChroniclesDiscoveryToast, "Create", parent)
@@ -141,6 +142,7 @@ function Journey:VisibleDestinations()
     for _, button in ipairs(self.tabs or {}) do
         if button.view ~= "SETTINGS" and button.available ~= false
             and (button.view ~= "INK" or (MS.Ink and MS.Ink.Tab))
+            and (button.view ~= "CONTACTS" or MS.JourneyContactsView ~= nil)
             and (button.view ~= "CHRONICLES" or (MS.JourneySettings:Get("showChronicles")
                 and not (MS.Config and MS.Config.chroniclesPaused))) then
             visible[#visible + 1] = button
@@ -231,6 +233,7 @@ function Journey:LayoutView(view)
     MS.MapView:Layout(content)
     MS.InventoryView:Layout(content)
     if MS.Ink and MS.Ink.Tab then MS.Ink.Tab:Layout(content) end
+    if MS.JourneyContactsView then MS.JourneyContactsView:Layout(content) end
     if self.chroniclesViewReady then
         self.chroniclesViewReady = ChronicleUI(MS.ChroniclesView, "Layout", content)
     end
@@ -416,7 +419,8 @@ end
 
 function Journey:ViewFrame(view)
     local owners = { MAP = MS.MapView, QUESTS = MS.QuestJournal, INVENTORY = MS.InventoryView,
-        SETTINGS = MS.JourneySettings, PROGRESSION = Parcours(), CHRONICLES = MS.ChroniclesView }
+        SETTINGS = MS.JourneySettings, PROGRESSION = Parcours(), CHRONICLES = MS.ChroniclesView,
+        CONTACTS = MS.JourneyContactsView }
     return owners[view] and owners[view].frame
 end
 
@@ -447,7 +451,8 @@ end
 
 function Journey:SelectView(view)
     if view ~= "QUESTS" and view ~= "MAP" and view ~= "INVENTORY" and view ~= "SETTINGS" and view ~= "PROGRESSION" and view ~= "CHRONICLES"
-        and not (view == "INK" and MS.Ink and MS.Ink.Tab) then return nil end
+        and not (view == "INK" and MS.Ink and MS.Ink.Tab)
+        and not (view == "CONTACTS" and MS.JourneyContactsView) then return nil end
     if not self.active then return nil end
     if MS.JourneyContextMenu then MS.JourneyContextMenu:Close("VIEW") end
     -- A tab click leaves the live view for that tab.
@@ -463,6 +468,7 @@ function Journey:SelectView(view)
     if Parcours() then Parcours():SetVisible(false) end
     if self.chroniclesViewReady then ChronicleUI(MS.ChroniclesView, "SetVisible", false) end
     if MS.Ink and MS.Ink.Tab then MS.Ink.Tab:SetVisible(false) end
+    if MS.JourneyContactsView then MS.JourneyContactsView:SetVisible(false) end
     self:LayoutView(view)
     if Parcours() then Parcours():SetVisible(view == "PROGRESSION") end
     if self.chroniclesViewReady and not ChronicleUI(MS.ChroniclesView, "SetVisible", view == "CHRONICLES") then
@@ -472,6 +478,7 @@ function Journey:SelectView(view)
     if view == "SETTINGS" then MS.JourneySettings:ShowView() end
     if view == "MAP" then MS.MapView:Show() end
     if view == "INK" then MS.Ink.Tab:SetVisible(true) end
+    if view == "CONTACTS" then MS.JourneyContactsView:SetVisible(true) end
     if view == "QUESTS" and MS.JourneyContextPanel then MS.JourneyContextPanel:SetVisible(true) end
     local saved = MS.Database:Get().workspace
     saved.view = view
@@ -498,6 +505,7 @@ function Journey:Start()
         MS.InventoryView:Start()
         if MS.JourneyMissedBanner then MS.JourneyMissedBanner:Start() end
         if MS.JourneyRoster then MS.JourneyRoster:Start() end
+        if MS.JourneyContactsView then MS.JourneyContactsView:Start() end
         MS.JourneyStatusBar:Start()
         MS.JourneySession:StartClock()
         local saved = MS.Database:Get().workspace
@@ -505,7 +513,7 @@ function Journey:Start()
         if view == "SETTINGS" then
             view = MS.Database:Get().workspace.lastMainView
             if view ~= "MAP" and view ~= "QUESTS" and view ~= "INVENTORY" and view ~= "PROGRESSION" and view ~= "CHRONICLES"
-                and view ~= "INK" then view = "MAP" end
+                and view ~= "INK" and view ~= "CONTACTS" then view = "MAP" end
         end
         -- The Discussion panel decides before the first layout of the views.
         if MS.JourneyChatView then MS.JourneyChatView:Sync() end
@@ -529,6 +537,7 @@ function Journey:Stop()
     if self.chroniclesToastReady then ChronicleUI(MS.ChroniclesDiscoveryToast, "Dismiss") end
     if MS.JourneySettings.HideView then MS.JourneySettings:HideView() end
     if MS.JourneySessionJournal then MS.JourneySessionJournal:SetVisible(false) end
+    if MS.JourneyContactsView then pcall(MS.JourneyContactsView.SetVisible, MS.JourneyContactsView, false) end
     MS.JourneyQuestData.refreshTicket = nil
     MS.JourneySession:StopClock()
     MS.QuestJournal:Stop()

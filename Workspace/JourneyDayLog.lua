@@ -399,9 +399,11 @@ end
 -- A place's name in the client's language, read from its zone map, so a day written in another
 -- language reads in this one; the name saved at the time otherwise (a cave, an instance).
 function Log.PlaceName(mapID, saved)
-    local info = type(mapID) == "number" and Call(_G.C_Map and C_Map.GetMapInfo, mapID)
+    local data = MS.JourneyMapData
+    local info = type(mapID) == "number" and (data and data:Info(mapID) or Call(_G.C_Map and C_Map.GetMapInfo, mapID))
     local types = _G.Enum and Enum.UIMapType or {}
     local name = type(info) == "table" and info.mapType == (types.Zone or 3) and Text(info.name)
+    if name == tostring(mapID) then name = nil end -- the cache's stand-in for a nameless map
     return name or Text(saved)
 end
 local function XP(at)
@@ -619,7 +621,7 @@ function Log:Initialize()
         -- An older resumed session does not change the current zone's arrival time.
         RefreshZone(self.tickAt, nil, {})
     end
-    day = DayAt(self.tickAt)
+    local day = DayAt(self.tickAt)
     if day and self.killBase ~= nil then day.kills = day.kills or 0 end
     Group(self.tickAt, true); Dungeon(self.tickAt)
     if MS.JourneyRivals then

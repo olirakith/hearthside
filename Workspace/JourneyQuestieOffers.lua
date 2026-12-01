@@ -281,9 +281,10 @@ function O:Player(unit)
     local _, _, raceID = UnitRace(unit)
     local _, _, classID = UnitClass(unit)
     local masks = self.lib.Enum and self.lib.Enum.raceMaskById
-    local trivial = type(UnitQuestTrivialLevelRange) == "function" and UnitQuestTrivialLevelRange("player") or 5
-    return { level = UnitLevel(unit), raceMask = masks and masks[raceID], classMask = classID and 2 ^ (classID - 1),
-        trivial = trivial }
+    local level = UnitLevel(unit)
+    -- Gray below the green range, as the quest tracker colours it.
+    return { level = level, raceMask = masks and masks[raceID], classMask = classID and 2 ^ (classID - 1),
+        trivial = MS.JourneyUIStyle.GreenRange(level) }
 end
 
 -- Where the player stands on this map, in the 0-1 frame of the pins; nil when not on it.
@@ -392,9 +393,7 @@ function O:ShowTooltip(pin)
     -- The quest's own level, coloured like the game colours quest difficulty; then from which level
     -- it can be taken, when that differs.
     if info.level and info.level > 0 then
-        local color = type(GetQuestDifficultyColor) == "function" and GetQuestDifficultyColor(info.level)
-        local r, g, b = 1, 1, 1
-        if type(color) == "table" then r, g, b = color.r or 1, color.g or 1, color.b or 1 end
+        local r, g, b = MS.JourneyUIStyle:DifficultyColor(info.level)
         GameTooltip:AddLine(string.format(MS.L.JOURNEY_QUESTIE_OFFER_LEVEL, info.level), r, g, b)
     end
     if info.required and info.required > 0 and info.required ~= info.level then

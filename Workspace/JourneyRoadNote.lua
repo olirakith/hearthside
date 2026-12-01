@@ -111,13 +111,15 @@ end
 -- Sits under the canvas when spare height (below the zone strip) can hold a readable page.
 function Note:Place(canvas, spare, scale)
     if not self.frame then return end
-    local room = spare - self.GAP
+    -- The map's search bar, when it sits under the zone line, comes first.
+    local search = MS.JourneyMapSearch and MS.JourneyMapSearch:RoomUnderMap() or 0
+    local room = spare - self.GAP - search
     self.room, self.fits = room, room >= self.MIN_HEIGHT * scale
     self.frame:SetShown(self.fits)
     if not self.fits then return end
     local width = canvas:GetWidth()
     self.frame:ClearAllPoints()
-    self.frame:SetPoint("TOPLEFT", canvas, "BOTTOMLEFT", 0, -self.GAP + 8)
+    self.frame:SetPoint("TOPLEFT", canvas, "BOTTOMLEFT", 0, -self.GAP + 8 - search)
     self.frame:SetWidth(width)
     local text = math.max(1, width - 40)
     self.title:SetWidth(text); self.story:SetWidth(text); self.invite:SetWidth(text); self.go:SetWidth(text)

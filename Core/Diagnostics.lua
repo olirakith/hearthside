@@ -6,7 +6,19 @@ local WORLD_FRAME_TOLERANCE_PIXELS = 1
 local reportWindow
 
 function MS.Diagnostics:Print(message)
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ccff" .. MS.L.PRODUCT_SHORT_NAME .. ":|r " .. (message or (MS.L and MS.L.ERROR_CONFIG) or ""))
+    local text = message or (MS.L and MS.L.ERROR_CONFIG) or ""
+    if self.collected then self.collected[#self.collected + 1] = text; return end
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ccff" .. MS.L.PRODUCT_SHORT_NAME .. ":|r " .. text)
+end
+
+-- The engine geometry Show() prints, as lines for the copyable diagnostic.
+function MS.Diagnostics:GeometryLines()
+    self.collected = {}
+    local ok, failure = pcall(self.Show, self)
+    local lines = self.collected
+    self.collected = nil
+    if not ok then lines[#lines + 1] = "Error: " .. tostring(failure) end
+    return lines
 end
 
 local function GetReportWindow()

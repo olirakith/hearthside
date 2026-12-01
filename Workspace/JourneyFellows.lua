@@ -17,7 +17,7 @@ local MS = _G.MS
 -- dungeon, raid or battleground. Streamer mode shows nobody. The game draws the party itself: group members get no dot and no badge.
 MS.JourneyFellows = {
     prefix = "OpenMapLoc", oneForAll = "OFAGuildPos", tick = 2, sendEvery = 10, stillEvery = 60, goneAfter = 150, moved = .002,
-    gap = .5, rosterEvery = 30, rosterStale = 5, listMax = 15,
+    gap = .5, rosterEvery = 30, rosterStale = 60, listMax = 15,
     live = {}, known = {}, friends = {}, queue = {}, version = 0, sharing = false,
     last = { at = -math.huge },
 }
@@ -44,9 +44,11 @@ local function Call(fn, ...)
     return result
 end
 
+-- The first return value of fn, filtered; no table, as it runs on every tick.
 local function First(fn, ...)
-    local result = Call(fn, ...)
-    return result and result[1]
+    if type(fn) ~= "function" then return nil end
+    local ok, value = pcall(fn, ...)
+    if ok then return Readable(value) end
 end
 
 local function Now() return tonumber(First(_G.GetTime)) or 0 end
@@ -289,9 +291,13 @@ function F:Roster()
     end
     if First(_G.IsInGuild) then
         local count = tonumber(First(_G.GetNumGuildMembers)) or 0
-        for index = 1, math.min(count, 1000) do
-            local row = Call(_G.GetGuildRosterInfo, index)
-            if row and row[9] == true then Add(row[1], row[11], row[4], row[6], "guild") end
+        local info = _G.GetGuildRosterInfo
+        for index = 1, type(info) == "function" and math.min(count, 1000) or 0 do
+            -- Read in place: a table per member would weigh tens of KB for a large guild.
+            local ok, name, _, _, level, _, zone, _, _, online, _, class = pcall(info, index)
+            if ok and Readable(online) == true then
+                Add(Readable(name), Readable(class), Readable(level), Readable(zone), "guild")
+            end
         end
     end
     local list = _G.C_FriendList
@@ -566,4 +572,108 @@ function F:Start()
             if key == "mapIconFELLOW" or key == "broadcastMode" then F:Changed() end
         end)
     end
+end
+
+-- Contacts tab, lot 0: what Forever gives about friends, Battle.net and the guild. Names never
+-- appear: a string is shown by its length, except the few fields that only name a zone or class.
+local SAFE = { className = true, areaName = true, area = true, clientProgram = true, factionName = true,
+    raceName = true, rankName = false }
+local function Shape(value, key)
+    value = Readable(value)
+    if type(value) == "string" then return SAFE[key] and ("'" .. value .. "'") or ("s#" .. #value) end
+    if type(value) == "table" then return "table" end
+    return tostring(value)
+end
+local function Fields(info)
+    local keys = {}
+    for key in pairs(type(info) == "table" and info or {}) do keys[#keys + 1] = tostring(key) end
+    table.sort(keys)
+    local out = {}
+    for _, key in ipairs(keys) do out[#out + 1] = key .. "=" .. Shape(info[key], key) end
+    return table.concat(out, " ")
+end
+
+function F:ContactsReport()
+    local lines = { "contacts probe", "project " .. tostring(Readable(_G.WOW_PROJECT_ID)) }
+    local version, build = First(_G.GetBuildInfo), (Call(_G.GetBuildInfo) or {})[2]
+    lines[#lines + 1] = "client " .. tostring(version) .. " " .. tostring(build)
+    local apis = {
+        "C_BattleNet.GetFriendAccountInfo", "C_BattleNet.GetFriendNumGameAccounts", "C_BattleNet.GetFriendGameAccountInfo",
+        "C_BattleNet.GetAccountInfoByID", "BNGetNumFriends", "BNInviteFriend", "BNSendFriendInvite", "BNSetFriendNote",
+        "C_FriendList.GetNumFriends", "C_FriendList.GetNumOnlineFriends", "C_FriendList.GetFriendInfoByIndex",
+        "C_FriendList.AddFriend", "C_FriendList.RemoveFriend", "C_FriendList.SetFriendNotes", "C_FriendList.SendWho",
+        "C_PartyInfo.InviteUnit", "InviteUnit", "C_PartyInfo.RequestInviteFromUnit", "ChatFrame_SendTell",
+        "ChatFrame_SendBNetTell", "GetGuildRosterInfo", "GetGuildRosterLastOnline", "C_GuildInfo.GuildRoster",
+        "GuildRoster", "GetPlayerInfoByGUID", "C_PlayerInfo.GetClassByGUID", "CLASS_ICON_TCOORDS",
+        "RAID_CLASS_COLORS", "C_ClassColor.GetClassColor", "FriendsFrame_ShowDropdown", "C_PartyInfo.GetInviteReferralInfo",
+    }
+    local present, missing = {}, {}
+    for _, path in ipairs(apis) do
+        local value = _G
+        for part in path:gmatch("[^%.]+") do value = type(value) == "table" and value[part] or nil end
+        if value ~= nil then present[#present + 1] = path else missing[#missing + 1] = path end
+    end
+    lines[#lines + 1] = "present " .. table.concat(present, " ")
+    lines[#lines + 1] = "missing " .. table.concat(missing, " ")
+
+    local list = _G.C_FriendList
+    local count = type(list) == "table" and tonumber(First(list.GetNumFriends)) or 0
+    local online, shownOn, shownOff = 0, false, false
+    for index = 1, math.min(count, 100) do
+        local info = First(list.GetFriendInfoByIndex, index)
+        if type(info) == "table" then
+            local on = Readable(info.connected) == true
+            if on then online = online + 1 end
+            if on and not shownOn then shownOn = true; lines[#lines + 1] = "friend.on " .. Fields(info) end
+            if not on and not shownOff then shownOff = true; lines[#lines + 1] = "friend.off " .. Fields(info) end
+        end
+    end
+    lines[#lines + 1] = string.format("friends %d online %d", count, online)
+
+    local bnet = _G.C_BattleNet
+    local total = tonumber(First(_G.BNGetNumFriends)) or 0
+    local kinds, seen = {}, {}
+    for index = 1, math.min(total, 200) do
+        local account = type(bnet) == "table" and First(bnet.GetFriendAccountInfo, index)
+        if type(account) == "table" then
+            local game = Readable(account.gameAccountInfo)
+            local kind
+            if type(game) ~= "table" then kind = "nogame"
+            elseif Readable(game.isOnline) ~= true then kind = "offline"
+            else kind = tostring(Readable(game.clientProgram)) .. ":" .. tostring(Readable(game.wowProjectID)) end
+            kinds[kind] = (kinds[kind] or 0) + 1
+            if not seen[kind] then
+                seen[kind] = true
+                lines[#lines + 1] = "bn[" .. kind .. "] " .. Fields(account)
+                if type(game) == "table" then lines[#lines + 1] = "  game " .. Fields(game) end
+                local accounts = type(bnet) == "table" and tonumber(First(bnet.GetFriendNumGameAccounts, index)) or 0
+                lines[#lines + 1] = "  gameAccounts " .. tostring(accounts)
+            end
+        end
+    end
+    local summary = {}
+    for kind, n in pairs(kinds) do summary[#summary + 1] = kind .. "=" .. n end
+    table.sort(summary)
+    lines[#lines + 1] = string.format("bnet %d %s", total, table.concat(summary, " "))
+
+    if First(_G.IsInGuild) then
+        local members = tonumber(First(_G.GetNumGuildMembers)) or 0
+        local on = 0
+        local first = Call(_G.GetGuildRosterInfo, 1)
+        if first then
+            local shapes = {}
+            for index = 1, table.maxn(first) do shapes[#shapes + 1] = index .. "=" .. Shape(first[index], index == 6 and "area" or index == 11 and "className" or nil) end
+            lines[#lines + 1] = "guild.row " .. table.concat(shapes, " ")
+        end
+        for index = 1, math.min(members, 1000) do
+            local row = Call(_G.GetGuildRosterInfo, index)
+            if row and row[9] == true then on = on + 1 end
+        end
+        local last = Call(_G.GetGuildRosterLastOnline, 1)
+        lines[#lines + 1] = string.format("guild %d online %d lastOnline %s", members, on,
+            last and table.concat({ tostring(last[1]), tostring(last[2]), tostring(last[3]), tostring(last[4]) }, ",") or "nil")
+    else
+        lines[#lines + 1] = "guild none"
+    end
+    return table.concat(lines, "\n")
 end

@@ -36,7 +36,8 @@ SlashCmdList.MULTISCREENFOREVER = function(message)
     elseif command == "recover" then
         MS.Runtime:Recover()
     elseif command == "diag" then
-        MS.Diagnostics:Show()
+        -- One copyable window: player diagnostic, engine geometry and the launch journal.
+        if MS.PlayerDiagnostic then MS.PlayerDiagnostic:Open() else MS.Diagnostics:Show() end
     elseif command == "report" then
         MS.Diagnostics:ShowMultiScreenReport()
     elseif command == "workspace-debug" then

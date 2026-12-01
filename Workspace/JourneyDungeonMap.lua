@@ -214,7 +214,13 @@ function Plan:Draw(dungeon)
     frame.missing:SetShown(not art)
     self.floorCount = art and dungeon.floors > 1 and dungeon.floors or 0
     self:FillRow(self.buttons, self.floorCount, function(index) return Dungeons:FloorName(dungeon, index) end,
-        function(index) Plan:SetFloor(index) end)
+        function(index)
+            Plan:SetFloor(index)
+            -- A wing is its own dungeon: the column lists that wing's bosses. The buttons outlive
+            -- this dungeon, so the one drawn now is read at the click.
+            local view, shown = MS.MapView, Plan.drawn
+            if shown and shown.names and view and view.active and view.RenderSidebar then pcall(view.RenderSidebar, view) end
+        end)
     local list = self.preview and self.preview.list or {}
     self.doorCount = #list > 1 and #list or 0
     self:FillRow(self.doors, self.doorCount, function(index) return list[index].name end, function(index) Plan:Pick(index) end)

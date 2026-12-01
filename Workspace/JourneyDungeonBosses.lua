@@ -1,6 +1,8 @@
 local MS = _G.MS
 
--- Encounters of each instance, in the game's order: { encounter ID, English name, French name }.
+-- Encounters of each instance, in the game's order: { encounter ID, English name, French name, wing }.
+-- The wing is the floor tab, for an instance whose floors are separate dungeons (Scarlet Monastery).
+-- A fifth field, the creature ID, stands in where QuestieDB names the boss otherwise.
 -- The ID is what ENCOUNTER_END reports; a name seen in the game wins over these.
 MS.JourneyDungeonBosses = {
     [33] = {
@@ -26,7 +28,7 @@ MS.JourneyDungeonBosses = {
         { 3676, "Miner Johnson", "Mineur Johnson" },
         { 2743, "Gilnid", "Gilnid" },
         { 2744, "Captain Greenskin", "Capitaine Vertepeau" },
-        { 2745, "Mr. Smite", "M. Châtiment" },
+        { 2745, "Mr. Smite", "M. Châtiment", nil, 646 },
         { 2746, "Cookie", "Macaron" },
         { 2747, "Edwin VanCleef", "Edwin VanCleef" },
     },
@@ -93,13 +95,13 @@ MS.JourneyDungeonBosses = {
         { 2785, "Amnennar the Coldbringer", "Amnennar le Porte-Froid" },
     },
     [189] = {
-        { 444, "Interrogator Vishas", "Interrogateur Vislar" },
-        { 2779, "Bloodmage Thalnos", "Mage de sang Thalnos" },
-        { 446, "Houndmaster Loksey", "Maître-chien Loksey" },
-        { 447, "Arcanist Doan", "Arcaniste Doan" },
-        { 448, "Herod", "Hérode" },
-        { 449, "High Inquisitor Fairbanks", "Grand inquisiteur Fairbanks" },
-        { 450, "High Inquisitor Whitemane", "Grande inquisitrice Blanchetête" },
+        { 444, "Interrogator Vishas", "Interrogateur Vishas", 1, 3983 },
+        { 2779, "Bloodmage Thalnos", "Mage de sang Thalnos", 1, 4543 },
+        { 446, "Houndmaster Loksey", "Maître-chien Loksey", 2, 3974 },
+        { 447, "Arcanist Doan", "Arcaniste Doan", 2, 6487 },
+        { 448, "Herod", "Hérode", 3, 3975 },
+        { 449, "High Inquisitor Fairbanks", "Grand inquisiteur Fairbanks", 4, 4542 },
+        { 450, "High Inquisitor Whitemane", "Grande inquisitrice Blanchetête", 4, 3977 },
     },
     [209] = {
         { 593, "Hydromancer Velratha", "Hydromancienne Velratha" },

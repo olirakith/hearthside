@@ -212,6 +212,13 @@ A.commands.questiedb = function()
     end
 end
 
+A.commands.contacts = function()
+    if MS.JourneyFellows and MS.JourneyFellows.ContactsReport then
+        MS.Diagnostics:ShowCopyableReport(MS.L.ACTIVE_PROBE_TITLE, MS.JourneyFellows:ContactsReport(), "ACTIVE_CONTACTS",
+            MS.L.ACTIVE_DIAG_INSTRUCTION)
+    end
+end
+
 A.commands.pvp = function()
     if MS.JourneyRivals then
         local trace = MS.JourneyDayLog and MS.JourneyDayLog:DeathTrace()

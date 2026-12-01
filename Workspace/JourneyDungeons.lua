@@ -111,6 +111,28 @@ function D:Tile(dungeon, floor, index)
     return self.ART:format(dungeon.folder, dungeon.base, floor, index)
 end
 
+-- The encounters of a dungeon; of one wing only when its floors are separate dungeons. wing is a
+-- floor number or a set of them; nil keeps them all.
+function D:Encounters(id, wing)
+    local all = MS.JourneyDungeonBosses and MS.JourneyDungeonBosses[id] or {}
+    local dungeon = self.list[id]
+    if wing == nil or not (dungeon and dungeon.names) then return all end
+    local list = {}
+    for _, boss in ipairs(all) do
+        if boss[4] == wing or (type(wing) == "table" and boss[4] and wing[boss[4]]) then list[#list + 1] = boss end
+    end
+    return list
+end
+
+-- The wing of an encounter, for a dungeon made of wings.
+function D:Wing(id, encounterID)
+    local dungeon = self.list[id]
+    if not (dungeon and dungeon.names) then return nil end
+    for _, boss in ipairs(MS.JourneyDungeonBosses and MS.JourneyDungeonBosses[id] or {}) do
+        if boss[1] == encounterID then return boss[4] end
+    end
+end
+
 function D:FloorName(dungeon, floor)
     local key = dungeon.names and dungeon.names[floor]
     return key and MS.L[key] or MS.L.JOURNEY_DUNGEON_FLOOR:format(floor)

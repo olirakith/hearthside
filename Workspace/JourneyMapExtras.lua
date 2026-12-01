@@ -24,9 +24,11 @@ Extras.icons = {
     MARKER = { atlas = "Waypoint-MapPin-Tracked", fallback = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1", size = 28, fallbackSize = 22 },
     -- Guild and friends (JourneyFellows): a dot tinted to the class, a badge for a zone's people.
     FELLOW = { atlas = "WhiteCircle-RaidBlips", file = "Interface\\WorldMap\\WorldMapPartyIcon", fallback = "Interface\\WorldMap\\WorldMapPartyIcon", size = 13, fallbackSize = 16 },
+    FOUND = { atlas = "WhiteCircle-RaidBlips", file = "Interface\\WorldMap\\WorldMapPartyIcon", fallback = "Interface\\WorldMap\\WorldMapPartyIcon", size = 12, fallbackSize = 14 },
     FELLOWS = { atlas = "socialqueuing-icon-group", fallback = "Interface\\FriendsFrame\\UI-Toast-FriendOnlineIcon", size = 22, fallbackSize = 20 },
 }
 local WHITE = { 1, 1, 1 }
+local FOUND_COLOR = { 1, .82, .3 }
 local SERVICE_ORDER = { "REPAIR", "FLIGHT", "INN", "TRAINER", "BANK", "AUCTION" }
 local TICK = .1
 
@@ -226,6 +228,13 @@ function Extras:Marks(mapID, px, py, height)
             marks[#marks + 1] = mark
         end
     end
+    -- Every spot of the last search choice (JourneyMapSearch), the nearest one under the marker.
+    if MS.JourneyMapSearch then
+        for _, spot in ipairs(MS.JourneyMapSearch:SpotsOn(mapID)) do
+            marks[#marks + 1] = { kind = "FOUND", look = "FOUND", x = spot.x, y = spot.y, color = FOUND_COLOR,
+                lines = { spot.name, spot.detail } }
+        end
+    end
     local marker = MS.JourneyMarker and MS.JourneyMarker:Get()
     if marker and marker.mapID == mapID then
         marks[#marks + 1] = { kind = "MARKER", look = "MARKER", x = marker.x, y = marker.y,
@@ -243,6 +252,12 @@ end
 function Extras.Corpse(mapID)
     local api = _G.C_DeathInfo
     if not mapID or type(api) ~= "table" or type(api.GetCorpseMapPosition) ~= "function" then return nil end
+    -- Asked ten times a second, and each answer is a new table: only while dead or a ghost.
+    local dead = _G.UnitIsDeadOrGhost
+    if type(dead) == "function" then
+        local ok, gone = pcall(dead, "player")
+        if ok and gone == false then return nil end
+    end
     local ok, spot = pcall(api.GetCorpseMapPosition, mapID)
     if not ok or type(spot) ~= "table" or type(spot.GetXY) ~= "function" then return nil end
     local x, y = spot:GetXY()
@@ -261,11 +276,17 @@ function Extras:DeathProvider()
     end
 end
 
+-- A position on a 1/10000 grid, -1 when absent: compared as numbers, so the checks made ten
+-- times a second build no string.
+local function Grid(value)
+    return value and math.floor(value * 10000 + .5) or -1
+end
+
 function Extras:WatchCorpse(mapID)
     local x, y = Extras.Corpse(mapID)
-    local seen = tostring(mapID) .. (x and string.format(":%.4f:%.4f", x, y) or ":-")
-    if seen ~= self.corpseSeen then
-        self.corpseSeen = seen
+    local gx, gy = Grid(x), Grid(y)
+    if mapID ~= self.corpseMap or gx ~= self.corpseX or gy ~= self.corpseY then
+        self.corpseMap, self.corpseX, self.corpseY = mapID, gx, gy
         local provider = self:DeathProvider()
         if provider then pcall(provider.RefreshAllData, provider) end
     end
@@ -309,31 +330,50 @@ function Extras:Draw()
 end
 
 -- "Levels 1-10 · You 42.3, 67.9 · Cursor 51.0, 40.2 · 230 yd north-east", or the marker hint.
-function Extras:Line()
+-- Built again only when what it shows has changed. The tick passes the positions it already read.
+function Extras:Line(known, px, py, bx, by)
     local map, info = self.map, self.info
     if not map or not info then return end
-    local mapID, parts = map:GetMapID(), {}
+    local mapID = map:GetMapID()
+    if not known then
+        px, py = PlayerAt(mapID)
+        bx, by = Extras.Corpse(mapID)
+    end
+    local over = map.ScrollContainer and map.ScrollContainer:IsMouseOver() == true or false
+    local cx, cy
+    if over and type(map.GetNormalizedCursorPosition) == "function" then
+        cx, cy = map:GetNormalizedCursorPosition()
+        if not (type(cx) == "number" and type(cy) == "number" and cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1) then
+            cx, cy = nil, nil
+        end
+    end
+    local marked = over and MS.JourneyMarker and MS.JourneyMarker:Get() and true or false
+    local shown = self.lineShown
+    if not shown then shown = {}; self.lineShown = shown end
+    local g1, g2, g3, g4, g5, g6 = Grid(px), Grid(py), Grid(bx), Grid(by), Grid(cx), Grid(cy)
+    if shown.mapID == mapID and shown.over == over and shown.marked == marked and shown[1] == g1 and shown[2] == g2
+        and shown[3] == g3 and shown[4] == g4 and shown[5] == g5 and shown[6] == g6 then
+        return
+    end
+    shown.mapID, shown.over, shown.marked = mapID, over, marked
+    shown[1], shown[2], shown[3], shown[4], shown[5], shown[6] = g1, g2, g3, g4, g5, g6
+
+    local parts = {}
     local low, high
     if MS.JourneyMapEntrances then low, high = MS.JourneyMapEntrances.ZoneLevels(mapID) end
     if low and high and high > 0 then parts[#parts + 1] = string.format(L().JOURNEY_MAP_LEVELS, low, high) end
-    local px, py = PlayerAt(mapID)
     if px then parts[#parts + 1] = string.format(L().JOURNEY_MAP_YOU, Extras.Coords(px, py)) end
     -- A ghost running back: how far the body lies, or where on this map.
-    local bx, by = Extras.Corpse(mapID)
     if bx then
         local away = px and MS.JourneyMapDistance and MS.JourneyMapDistance:Format(mapID, px, py, bx, by)
         parts[#parts + 1] = string.format(L().JOURNEY_MAP_CORPSE, away or Extras.Coords(bx, by))
     end
-    local over = map.ScrollContainer and map.ScrollContainer:IsMouseOver()
-    if over and type(map.GetNormalizedCursorPosition) == "function" then
-        local cx, cy = map:GetNormalizedCursorPosition()
-        if type(cx) == "number" and cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1 then
-            parts[#parts + 1] = string.format(L().JOURNEY_MAP_CURSOR, Extras.Coords(cx, cy))
-            local away = px and MS.JourneyMapDistance and MS.JourneyMapDistance:Format(mapID, px, py, cx, cy)
-            if away then parts[#parts + 1] = away end
-        end
+    if cx then
+        parts[#parts + 1] = string.format(L().JOURNEY_MAP_CURSOR, Extras.Coords(cx, cy))
+        local away = px and MS.JourneyMapDistance and MS.JourneyMapDistance:Format(mapID, px, py, cx, cy)
+        if away then parts[#parts + 1] = away end
     end
-    if over and not (MS.JourneyMarker and MS.JourneyMarker:Get()) then parts[#parts + 1] = L().JOURNEY_MAP_MARKER_HINT end
+    if over and not marked then parts[#parts + 1] = L().JOURNEY_MAP_MARKER_HINT end
     info.text:SetText(table.concat(parts, "  ·  "))
     info:SetShown(#parts > 0)
     info.shade:SetShown(#parts > 0)
@@ -346,10 +386,10 @@ function Extras:Tick(elapsed)
     info.elapsed = info.elapsed + (elapsed or 0)
     if info.elapsed < TICK then return end
     info.elapsed = 0
-    self:Line()
     local mapID = self.map:GetMapID()
-    self:WatchCorpse(mapID)
     local px, py = PlayerAt(mapID)
+    local bx, by = self:WatchCorpse(mapID)
+    self:Line(true, px, py, bx, by)
     local from = self.drawnFrom
     local fellows = MS.JourneyFellows
     if fellows then fellows:AskGuild() end

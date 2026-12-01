@@ -218,12 +218,15 @@ function Style:DarkSelection(background, accent, title, metadata, selected)
     if metadata then self:Text(metadata, "textSecondary") end
 end
 
+-- How far below the player a quest stays green, by the Classic table. Forever's own quest tracker
+-- follows it; its GetQuestDifficultyColor and UnitQuestTrivialLevelRange are the modern rule
+-- instead (measured 01/12/2026 at level 37: a level 30 quest green in the tracker, gray from the API).
+function Style.GreenRange(player)
+    return player <= 5 and 5 or player <= 39 and math.floor(player / 10) + 5
+        or player <= 59 and math.floor(player / 5) + 1 or 9
+end
+
 function Style:DifficultyColor(level)
-    if type(GetQuestDifficultyColor) == "function" then
-        local ok, color = pcall(GetQuestDifficultyColor, level)
-        if ok and type(color) == "table" and type(color.r) == "number"
-            and type(color.g) == "number" and type(color.b) == "number" then return color.r, color.g, color.b end
-    end
     local player = 1
     if type(UnitLevel) == "function" then
         local ok, value = pcall(UnitLevel, "player")
@@ -233,14 +236,7 @@ function Style:DifficultyColor(level)
     if difference >= 5 then return 1, .1, .1 end
     if difference >= 3 then return 1, .5, .25 end
     if difference >= -2 then return 1, 1, 0 end
-    local greenRange
-    if type(GetQuestGreenRange) == "function" then
-        local ok, value = pcall(GetQuestGreenRange)
-        if ok and type(value) == "number" then greenRange = value end
-    end
-    greenRange = greenRange or (player <= 5 and 5 or player <= 39 and math.floor(player / 10) + 5
-        or player <= 59 and math.floor(player / 5) + 1 or 9)
-    if -difference <= greenRange then return .25, .75, .25 end
+    if -difference <= self.GreenRange(player) then return .25, .75, .25 end
     return .5, .5, .5
 end
 

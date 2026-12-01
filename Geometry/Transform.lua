@@ -1,6 +1,9 @@
 local MS = _G.MS
 
-MS.Transform = {}
+-- Pixels are square: the horizontal and vertical pixels-per-UI-unit ratios agree once the UI
+-- follows the window. Measured 01/12/2026 on a fresh launch: the client reported the new
+-- 4349 px window one frame before UIParent left the old 2560 px width (2.04 vs 1.20).
+MS.Transform = { SQUARE_TOLERANCE = 0.01 }
 
 function MS.Transform:GetMetrics()
     local reportedPhysicalWidth, reportedPhysicalHeight
@@ -48,6 +51,7 @@ function MS.Transform:GetMetrics()
         estimatedPhysicalHeight = estimatedPhysicalHeight,
         pixelsPerUiX = physicalWidth / uiWidth,
         pixelsPerUiY = physicalHeight / uiHeight,
+        settled = math.abs((physicalWidth / uiWidth) / (physicalHeight / uiHeight) - 1) <= self.SQUARE_TOLERANCE,
     }
 end
 

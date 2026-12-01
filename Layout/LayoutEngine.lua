@@ -15,6 +15,8 @@ function MS.LayoutEngine:Build()
     if not metrics then
         return nil, "ERROR_METRICS"
     end
+    -- The UI has not followed the window yet: a GAME rect built now would be wrong and stay so.
+    if not metrics.settled then return nil, "METRICS_NOT_SETTLED" end
     if source == "COMPANION_GENERATED"
         and (metrics.reportedPhysicalWidth ~= layout.span.width
             or metrics.reportedPhysicalHeight ~= layout.span.height) then

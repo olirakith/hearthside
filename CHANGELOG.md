@@ -1,5 +1,67 @@
 # Hearthside
 
+## 0.3.0-beta.6
+
+*(Français plus bas.)*
+
+### Search on the map (new)
+- A search bar under the map finds quests, NPCs, items and places. Results come in groups, with filters and icons, and every spot shows on the map.
+- A card in the right column shows the creature in 3D, with its level, its rank and the quests that ask for it.
+- Search a dungeon boss or creature: its dungeon opens, with its plan.
+
+### Contacts (new tab)
+- One list for playing: online elsewhere, companions of the road, offline. Class, level and zone at a glance.
+- A card per player: whisper, invite, see on the map, and your own note and tags. Notes stay on your computer.
+- Companions of the road: the people you played with these last two weeks, and the road you shared.
+- News of your friends and guild: levels reached and logins, these last two weeks.
+
+### Dungeons
+- Bosses as round portraits on the plan.
+- Scarlet Monastery: bosses by wing, on the plan and in the day log.
+- Defeated bosses show only while you are inside, and start over when the dungeon is reset.
+
+### Fixed
+- Quest levels are coloured like Forever's quest tracker.
+- At launch, the game view could stay misplaced when the window grew late. Hearthside now waits for it.
+- Less memory used by the map and guild updates.
+- Season of Discovery dungeon doors that do not exist on Forever are no longer shown.
+- `/ms diag` opens a diagnostic you can copy.
+
+### Good to know
+- Something breaks? Tell me on Discord, with a screenshot.
+
+---
+
+## 0.3.0-beta.6 (français)
+
+### Recherche sur la carte (nouveau)
+- Une barre de recherche sous la carte trouve les quêtes, les PNJ, les objets et les lieux. Les résultats sont groupés, avec des filtres et des icônes, et chaque endroit s'affiche sur la carte.
+- Une fiche dans la colonne de droite montre la créature en 3D, avec son niveau, son rang et les quêtes qui la demandent.
+- Cherchez un boss ou une créature de donjon : son donjon s'ouvre, avec son plan.
+
+### Contacts (nouvel onglet)
+- Une seule liste pensée pour jouer : en ligne ailleurs, compagnons de route, hors ligne. Classe, niveau et zone d'un coup d'œil.
+- Une fiche par joueur : chuchoter, inviter, voir sur la carte, et votre propre note avec des étiquettes. Les notes restent sur votre ordinateur.
+- Compagnons de route : les gens avec qui vous avez joué ces deux dernières semaines, et la route partagée.
+- Nouvelles de vos amis et de votre guilde : niveaux atteints et connexions, ces deux dernières semaines.
+
+### Donjons
+- Les boss en portraits ronds sur le plan.
+- Monastère écarlate : les boss par aile, sur le plan et dans la journée.
+- Les boss vaincus ne s'affichent qu'à l'intérieur, et repartent à zéro quand le donjon est réinitialisé.
+
+### Corrigé
+- Les niveaux de quête ont les couleurs du suivi de quêtes de Forever.
+- Au lancement, la vue du jeu pouvait rester mal placée quand la fenêtre s'agrandissait tard. Hearthside l'attend maintenant.
+- Moins de mémoire utilisée par les mises à jour de la carte et de la guilde.
+- Les portes de donjons Season of Discovery qui n'existent pas sur Forever ne s'affichent plus.
+- `/ms diag` ouvre un diagnostic que vous pouvez copier.
+
+### Bon à savoir
+- Un souci ? Dites-le-moi sur Discord, avec une capture d'écran.
+
+---
+
 ## 0.3.0-beta.5
 
 *(Français plus bas.)*

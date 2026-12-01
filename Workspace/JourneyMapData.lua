@@ -15,16 +15,26 @@ local function Call(object, method, ...)
 	end
 end
 
+-- Plain functions, not closures: these run several times a second.
+local function Field(value, key)
+	return value[key]
+end
+
+local function Fields(value)
+	return value.x, value.y
+end
+
 local function XY(value)
 	if type(value) ~= "table" and type(value) ~= "userdata" then
 		return nil
 	end
-	local ok, x, y = pcall(function()
-		if type(value.GetXY) == "function" then
-			return value:GetXY()
-		end
-		return value.x, value.y
-	end)
+	local ok, x, y
+	local found, getXY = pcall(Field, value, "GetXY")
+	if found and type(getXY) == "function" then
+		ok, x, y = pcall(getXY, value)
+	else
+		ok, x, y = pcall(Fields, value)
+	end
 	if ok and type(x) == "number" and type(y) == "number" then
 		return x, y
 	end
@@ -99,20 +109,29 @@ function Data:PlayerMapID()
 	return type(id) == "number" and id or nil
 end
 
+-- A map's name, type and parent do not change during a session: each map is asked once.
+-- Callers only read the returned table.
+local infoCache = {}
 function Data:Info(mapID)
 	if type(mapID) ~= "number" then
 		return nil
+	end
+	local cached = infoCache[mapID]
+	if cached then
+		return cached
 	end
 	local info = Call(_G.C_Map, "GetMapInfo", mapID)
 	if type(info) ~= "table" then
 		return nil
 	end
-	return {
+	cached = {
 		mapID = mapID,
 		name = type(info.name) == "string" and info.name or tostring(mapID),
 		mapType = info.mapType,
 		parentMapID = info.parentMapID,
 	}
+	infoCache[mapID] = cached
+	return cached
 end
 
 function Data:Hierarchy(mapID)

@@ -43,6 +43,16 @@ E.NOT_DUNGEONS = {
     [3358] = true, -- Arathi Basin
 }
 
+-- Season of Discovery instances QuestieDB carries for Forever. The client knows their areas, but
+-- none was seen open on Forever by 01/12/2026: no door until a player confirms one.
+E.NOT_ON_FOREVER = {
+    [15475] = true, -- Demon Fall Canyon
+    [15531] = true, -- The Tainted Scar
+    [15828] = true, -- The Burning of Andorhal
+    [16074] = true, -- Karazhan Crypts
+    [16236] = true, -- Scarlet Enclave
+}
+
 -- Doors of raids; a spot shared with a dungeon (Blackrock Mountain) stays a dungeon's.
 E.RAIDS = {
     [1977] = true, -- Zul'Gurub
@@ -114,7 +124,7 @@ function E:Build()
             local places = type(row) == "table" and type(row[4]) == "table" and row[4]
             local known, localName = true, nil
             if client and places then known, localName = client(areaID) end
-            if self.NOT_DUNGEONS[areaID] or not known then
+            if self.NOT_DUNGEONS[areaID] or self.NOT_ON_FOREVER[areaID] or not known then
                 skipped = skipped + 1
             elseif type(row[1]) == "string" and places then
                 for _, place in ipairs(places) do

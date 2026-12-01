@@ -115,13 +115,20 @@ function Panel:Render(map, dungeon)
         end
     end
 
-    local bosses, done = MS.JourneyDungeonRun:Bosses(dungeon)
+    -- Of the wing on screen, for a dungeon made of wings.
+    local plan = MS.JourneyDungeonMap
+    local wing = dungeon.names and (plan and plan.floors[dungeon.id] or 1) or nil
+    local bosses, done = MS.JourneyDungeonRun:Bosses(dungeon, wing)
     if #bosses > 0 then
         map:Row("HEADING", L.JOURNEY_DUNGEON_BOSSES:format(done, #bosses))
-        for _, boss in ipairs(bosses) do
-            map:Row("NOTE", (boss.beaten and BEATEN or ALIVE) .. boss.name)
-            local row = map.rows[map.rowCount]
-            if row then MS.JourneyUIStyle:Text(row.title, boss.beaten and "textSecondary" or "textPrimary") end
+        if MS.JourneyDungeonTracker and MS.JourneyFaces then
+            MS.JourneyDungeonTracker:Render(map, dungeon, bosses)
+        else
+            for _, boss in ipairs(bosses) do
+                map:Row("NOTE", (boss.beaten and BEATEN or ALIVE) .. boss.name)
+                local row = map.rows[map.rowCount]
+                if row then MS.JourneyUIStyle:Text(row.title, boss.beaten and "textSecondary" or "textPrimary") end
+            end
         end
     end
     map.status.dungeonQuests, map.status.dungeonOffers, map.status.dungeonBosses = #here, #offers, #bosses

@@ -63,25 +63,38 @@ local function Split16(value)
     return floor(value / 256), value % 256
 end
 
+-- Calibration 0..7 then sync 5,2: the first ten cells of every frame.
+local SYNC = { 0, 1, 2, 3, 4, 5, 6, 7, 5, 2 }
+-- The heartbeat's own tables, rewritten at each emission (Emit renders them at once).
+local emitPacket, emitCells, emitBits = {}, {}, {}
+
 -- The 13 packet bytes: magic, version, ui_epoch, sequence, channel, type,
--- flags (STATE), length 1, payload, CRC (big-endian).
-function PH.EncodePacket(epoch, sequence, messageType, payload)
-    local epochHigh, epochLow = Split16(epoch)
-    local sequenceHigh, sequenceLow = Split16(sequence)
-    local bytes = { PH.MAGIC, PH.VERSION, epochHigh, epochLow, sequenceHigh, sequenceLow,
-        PH.CHANNEL_CONTROL, messageType, 0x00, 0x01, payload }
+-- flags (STATE), length 1, payload, CRC (big-endian). `out`, when given, is
+-- filled in place (the heartbeat reuses one table instead of making garbage).
+function PH.EncodePacket(epoch, sequence, messageType, payload, out)
+    local bytes = out or {}
+    bytes[1], bytes[2] = PH.MAGIC, PH.VERSION
+    bytes[3], bytes[4] = Split16(epoch)
+    bytes[5], bytes[6] = Split16(sequence)
+    bytes[7], bytes[8], bytes[9], bytes[10], bytes[11] = PH.CHANNEL_CONTROL, messageType, 0x00, 0x01, payload
+    bytes[12], bytes[13] = nil, nil -- the CRC covers the 11 bytes above only
     bytes[12], bytes[13] = Split16(PH.Crc16(bytes))
     return bytes
 end
 
 -- The 48 grid cells (index 1 = cell 0): calibration 0..7, sync 5,2, tag,
 -- packet bits MSB first (3 per cell, 1 pad bit), tag copy, padding.
-function PH.EncodeCells(packet, tag)
-    local cells = { 0, 1, 2, 3, 4, 5, 6, 7, 5, 2, tag % 8 }
-    local bits = {}
+-- `out` and `bits`, when given, are filled in place like EncodePacket's `out`.
+function PH.EncodeCells(packet, tag, out, bits)
+    local cells = out or {}
+    for index = 1, 10 do cells[index] = SYNC[index] end
+    cells[11] = tag % 8
+    bits = bits or {}
+    local count = 0
     for i = 1, 13 do
         for shift = 7, 0, -1 do
-            bits[#bits + 1] = floor(packet[i] / 2 ^ shift) % 2
+            count = count + 1
+            bits[count] = floor(packet[i] / 2 ^ shift) % 2
         end
     end
     bits[105] = 0
@@ -117,7 +130,8 @@ function PH:Emit()
     self.sequence = (self.sequence + 1) % 65536
     self.tag = (self.tag + 1) % 8
     local payload = self.message == PH.TYPE_LEAVING and self.reason or 0
-    local cells = PH.EncodeCells(PH.EncodePacket(self.epoch, self.sequence, self.message, payload), self.tag)
+    local packet = PH.EncodePacket(self.epoch, self.sequence, self.message, payload, emitPacket)
+    local cells = PH.EncodeCells(packet, self.tag, emitCells, emitBits)
     self.sinceEmit = 0
     if self.textures then self:Render(cells) end
     return cells

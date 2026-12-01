@@ -1,27 +1,48 @@
 # Hearthside
 
-A second-screen companion for World of Warcraft Forever: your map, quests, day and chat live on a
-second monitor, while the game keeps the first one. On a single screen, it opens as a window.
+**The second screen of your adventure on Forever: your map, your journey, your community.**
 *(Français plus bas.)*
 
-## What it does
+It started with something simple: I pressed M and could no longer see the game. On Forever you look at
+the map a lot to find your way, so I wanted it always open on my second screen, instead of a web browser.
 
-- **Map**: your region's map, always open next to the game, with quest markers, the services around you,
-  dungeon and raid entrances, your own marker, distances and the road you travelled. With the optional
-  QuestieDB addon, the quests you can pick up too. A menu on the map picks the icons.
-- **Guild and friends**: your online guildmates and friends on the map, zone by zone, and a dot in their
-  class colour for those who choose to share their position. It speaks the open OpenMap format and also
-  reads OneForAll, so players of those addons and of Hearthside see each other.
-- **Dungeons**: inside a dungeon, its plan floor by floor with your quests and its bosses. Click an
-  entrance on the map to prepare before going in.
-- **Parcours**: the page of your day, written while you play: arrivals, quests, levels, dungeons and
-  their bosses, deaths, who you grouped with.
-- **Quests**: your quest log at a glance, quests ready to turn in first.
-- **Ink of the Realms**: write tales hidden in Azeroth, and follow those of other players.
-- **My characters**: gold, rested experience, free bag slots and professions of each of your characters.
-- **What I missed**: back from a flight or a break, what happened meanwhile (whispers, mail, an auction sold).
-- **Discussion**: the game's chat on the second screen, with your own tabs, copy and search.
-- **Community** (experimental, off by default): prepares a group question in your chat line. You send it yourself.
+Then I wanted to match the spirit of Forever: a return to the roots, but different, a new story built on
+the foundations of WoW. Taking the time to level, discovering, playing with others. Hearthside grew around that.
+
+## Your map
+
+Your region's map, always open next to the game: your quests, the services nearby, dungeon entrances,
+distances and the road you travelled. With the optional QuestieDB addon, the quests you can pick up too.
+Inside a dungeon, its plan floor by floor, with the bosses.
+
+## Your journey
+
+The Journey page writes your day while you play: your arrivals, quests, levels, dungeons, fights with other
+players and the people you played with. My favourite moment: seeing my first dungeon appear in it.
+Next to it: your quest log, your characters, and what you missed during a flight.
+
+## Your community
+
+Your guild and friends on the map, and the game's chat on the second screen with your own tabs.
+Sharing your position is up to you, and players of OpenMap and OneForAll see you too.
+
+## Ink of the Realms
+
+The feature I talk about the least, and one of my favourites for roleplay. You write a tale in several pages
+and hide them in Azeroth. A page only reveals itself when you reach the right place, carry the right item
+in your bags, or find the right answer. Notes to discover, a treasure hunt or a real quest: you share your tale
+with a seal pasted in the chat, or offer it straight to a player. Enough to run a guild evening or bring a
+story to life for your friends.
+
+## Who is it for?
+
+For laid-back players who take their time. For people discovering WoW as much as for veterans. It is best
+with a second screen, but on a single screen Hearthside opens as a window.
+
+## Made by two
+
+Every feature comes from what I wanted as a player. I design, I review the code and I test each version in
+game; AI helps me write it.
 
 Hearthside does not replace the game's map or a map addon: keep OpenMap or your usual map on the M key,
 Hearthside's map stays open on the side.
@@ -70,30 +91,51 @@ or endorsed by Blizzard Entertainment.
 
 ## En français
 
-Hearthside met votre carte, vos quêtes, votre journée et le chat sur un second écran pendant que le jeu
-garde le premier. Sur un seul écran, il s'ouvre en fenêtre.
+**Le second écran de ton aventure sur Forever : ta carte, ton parcours, ta communauté.**
 
-- **Carte** : votre région, toujours ouverte à côté du jeu, avec les quêtes, les services proches, les entrées
-  de donjon et de raid, votre repère, les distances et le chemin parcouru. Avec QuestieDB, les quêtes à prendre aussi.
-- **Guilde et amis** : vos membres de guilde et amis connectés, zone par zone, et un point à la couleur de leur
-  classe pour ceux qui choisissent de partager leur position. Compatible avec les joueurs d'OpenMap et de OneForAll.
-- **Donjons** : le plan étage par étage, avec vos quêtes et les boss, dedans ou avant d'y aller.
-- **Parcours** : la page de votre journée, écrite pendant que vous jouez.
-- **Quêtes**, **L'Encre des Royaumes** (récits cachés dans Azeroth), **Mes personnages**, **Ce que j'ai raté**
-  et **Discussion** (le chat avec vos onglets, la copie et la recherche).
+Au départ, c'était tout bête : j'appuyais sur M et je ne voyais plus le jeu. Sur Forever, on regarde beaucoup
+la carte pour avancer, alors je voulais l'avoir ouverte en permanence sur mon second écran, à la place d'un navigateur.
 
-Hearthside ne remplace ni la carte du jeu ni un addon de carte : gardez OpenMap ou votre carte habituelle sur
+Ensuite, j'ai eu envie de coller à l'esprit de Forever : un retour aux sources, mais différent, une nouvelle
+histoire qui repart de la base de WoW. Prendre le temps du leveling, découvrir, jouer avec les autres.
+Hearthside s'est construit autour de ça.
+
+**Ta carte.** La carte de ta région, toujours ouverte à côté du jeu : tes quêtes, les services proches, les entrées
+de donjon, les distances et le chemin parcouru. Avec QuestieDB, les quêtes à prendre aussi. Dans un donjon, son plan
+étage par étage, avec les boss.
+
+**Ton parcours.** Le Parcours écrit ta journée pendant que tu joues : tes arrivées, tes quêtes, tes niveaux, tes donjons,
+tes combats contre d'autres joueurs et ceux avec qui tu as joué. Mon meilleur moment : voir apparaître mon premier
+donjon dedans. À côté, ton journal de quêtes, tes personnages, et ce que tu as raté pendant un vol.
+
+**Ta communauté.** Ta guilde et tes amis sur la carte, et le chat sur le second écran avec tes propres onglets.
+Partager ta position, c'est toi qui choisis, et les joueurs d'OpenMap et de OneForAll te voient aussi.
+
+**L'Encre des Royaumes.** C'est la fonction dont on parle le moins, et pourtant une de mes préférées pour le RP.
+Tu écris un récit en plusieurs pages et tu les caches dans Azeroth. Une page ne se révèle que quand on arrive au bon
+endroit, qu'on a le bon objet dans ses sacs, ou qu'on trouve la bonne réponse. Notes à découvrir, chasse au trésor ou
+vraie quête : tu partages ton récit avec un sceau à coller dans le chat, ou tu l'offres directement à un joueur.
+De quoi animer une soirée de guilde ou faire vivre une histoire à tes amis.
+
+**Pour qui ?** Pour les joueurs chill, qui prennent leur temps. Pour ceux qui découvrent WoW comme pour les vétérans.
+C'est idéal avec un second écran, mais sur un seul écran Hearthside s'ouvre dans une fenêtre.
+
+**Fait à deux.** Chaque fonction vient de mes envies de joueur. Je conçois, je relis le code et je teste chaque
+version en jeu ; l'IA m'aide à l'écrire.
+
+Hearthside ne remplace ni la carte du jeu ni un addon de carte : garde OpenMap ou ta carte habituelle sur
 la touche M, celle de Hearthside reste ouverte à côté.
 
-Installez l'addon avec l'appli CurseForge ou Wago, et, pour deux écrans, le Hearthside Companion (Windows)
-depuis sa [page de versions](https://github.com/olirakith/hearthside-companion/releases). Lancez le
+Installe l'addon avec l'appli CurseForge ou Wago, et, pour deux écrans, le Hearthside Companion (Windows)
+depuis sa [page de versions](https://github.com/olirakith/hearthside-companion/releases). Lance le
 Companion avant WoW : il déplace la fenêtre de WoW et lit seulement un petit signal que l'addon
 affiche dans un coin du jeu ; il ne modifie pas le jeu et n'envoie aucune touche.
 
-Aucune télémétrie, aucun compte, aucun serveur : vos données restent sur votre ordinateur. Votre position n'est
-partagée que si vous l'activez (la carte vous le demande une fois) : votre zone, votre place, votre classe et votre
-niveau, envoyés à votre guilde et à vos amis équipés d'un addon compatible, jamais depuis un donjon, un raid ou un
-champ de bataille. Pour savoir à qui montrer les points, l'addon échange un court « bonjour », sans aucune donnée, avec vos amis équipés d'un addon compatible. Un récit ne quitte votre ordinateur que si vous le partagez : en collant vous-même son sceau, ou
-en l'offrant à un joueur que vous nommez. Ce joueur voit le nom de votre personnage, et accepte ou refuse.
+Aucune télémétrie, aucun compte, aucun serveur : tes données restent sur ton ordinateur. Ta position n'est
+partagée que si tu l'actives (la carte te le demande une fois) : ta zone, ta place, ta classe et ton
+niveau, envoyés à ta guilde et à tes amis équipés d'un addon compatible, jamais depuis un donjon, un raid ou un
+champ de bataille. Pour savoir à qui montrer les points, l'addon échange un court « bonjour », sans aucune donnée,
+avec tes amis équipés d'un addon compatible. Un récit ne quitte ton ordinateur que si tu le partages : en collant
+toi-même son sceau, ou en l'offrant à un joueur que tu nommes. Ce joueur voit le nom de ton personnage, et accepte ou refuse.
 
 Un bug, une question ? Le forum d'aide du [Discord](https://discord.gg/Jfd47U9wNX) est le meilleur endroit.

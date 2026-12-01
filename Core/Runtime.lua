@@ -3,7 +3,14 @@ local MS = _G.MS
 MS.Runtime = { enabled = false, enabling = false, enableGeneration = 0,
     invalidatedReason = nil, state = "DISABLED", restoring = false,
     restoreCount = 0, restoreTransactions = 0, restoreAttempts = 0,
-    failSafeDisableCount = 0 }
+    failSafeDisableCount = 0, scaleSignalsIgnored = 0, SCALE_TOLERANCE = 1e-4,
+    metricsRetries = 0, metricsWaits = 0, METRICS_RETRY_DELAY = .2, METRICS_RETRY_LIMIT = 15 }
+
+local function EffectiveScale()
+    if type(UIParent) ~= "table" or type(UIParent.GetEffectiveScale) ~= "function" then return nil end
+    local ok, scale = pcall(UIParent.GetEffectiveScale, UIParent)
+    if ok and type(scale) == "number" and scale == scale and scale > 0 and scale < math.huge then return scale end
+end
 
 function MS.Runtime:RecordStep(name)
     self.appliedSteps = self.appliedSteps or {}
@@ -62,11 +69,12 @@ end
 
 function MS.Runtime:OnDisplayMetricsChanged(reason)
     if self.state == "DISABLED" and reason == "DISPLAY_SIZE_CHANGED" then
+        self.metricsRetries = 0
         self:ScheduleAutoEnable()
         return
     end
     if self.state ~= "ACTIVE" and self.state ~= "ENABLING" then return end
-    if reason == "UI_SCALE_CHANGED" then self:RequestFailSafeDisable(reason); return end
+    if reason == "UI_SCALE_CHANGED" then return self:OnScaleSignal(reason) end
     local generated = MS.GeneratedLayout and MS.GeneratedLayout.span
     local ok, width, height = false, nil, nil
     if type(GetPhysicalScreenSize) == "function" then ok, width, height = pcall(GetPhysicalScreenSize) end
@@ -88,6 +96,33 @@ function MS.Runtime:OnDisplayMetricsChanged(reason)
         return
     end
     self:RequestFailSafeDisable(reason)
+end
+
+-- The client sometimes announces a scale change at login while nothing changed. Once ACTIVE,
+-- the UI's real scale is read on the next frame (the client applies a new one in its own
+-- handler of the same event): unchanged, the signal is counted and left; changed, or no
+-- reference to compare with, the fail-safe restores as before.
+function MS.Runtime:OnScaleSignal(reason)
+    local reference = self.activeScale
+    local timer = type(C_Timer) == "table" and type(C_Timer.After) == "function"
+    if self.state ~= "ACTIVE" or not reference or not timer then return self:RequestFailSafeDisable(reason) end
+    if self.scaleCheckScheduled then return end
+    self.scaleCheckScheduled = true
+    local generation = self.enableGeneration
+    local scheduled = pcall(C_Timer.After, 0, function()
+        self.scaleCheckScheduled = false
+        if generation ~= self.enableGeneration or self.state ~= "ACTIVE" then return end
+        local scale = EffectiveScale()
+        if scale and math.abs(scale - reference) <= self.SCALE_TOLERANCE then
+            self.scaleSignalsIgnored = self.scaleSignalsIgnored + 1
+            return
+        end
+        self:RequestFailSafeDisable(reason)
+    end)
+    if not scheduled then
+        self.scaleCheckScheduled = false
+        self:RequestFailSafeDisable(reason)
+    end
 end
 
 function MS.Runtime:CompleteEnable(layout)
@@ -128,6 +163,8 @@ function MS.Runtime:CompleteEnable(layout)
     self.failSafeRequested = false
     self.enabling = false
     self.state = "ACTIVE"
+    self.activeScale = EffectiveScale()
+    self.metricsRetries = 0
     if MS.GameSurfaceContract then pcall(MS.GameSurfaceContract.Refresh, MS.GameSurfaceContract) end
     MS.Diagnostics:RefreshCopyableReportPlacement()
     MS.Diagnostics:Print(MS.L.ENABLED)
@@ -178,6 +215,12 @@ function MS.Runtime:Enable()
     end
 
     local layout, errorMessage = MS.LayoutEngine:Build()
+    if not layout and errorMessage == "METRICS_NOT_SETTLED" then
+        -- Transient, like the scale wait below: nothing mutated yet, look again shortly.
+        self.state, self.enabling, self.appliedSteps = "DISABLED", false, nil
+        self:ScheduleMetricsRetry()
+        return
+    end
     if not layout then
         self.state, self.enabling, self.appliedSteps = "DISABLED", false, nil
         MS.Diagnostics:Print(string.format(MS.L.INVALID_LAYOUT, MS.L[errorMessage] or MS.L.ERROR_CONFIG))
@@ -326,10 +369,37 @@ function MS.Runtime:ConsiderAutoEnable()
     if type(GetPhysicalScreenSize) ~= "function" then return false end
     local ok, width, height = pcall(GetPhysicalScreenSize)
     if not ok or width ~= layout.span.width or height ~= layout.span.height then return false end
+    local metrics = MS.Transform and MS.Transform:GetMetrics()
+    if MS.Transform and not (metrics and metrics.settled) then
+        self:ScheduleMetricsRetry()
+        return false
+    end
     self.autoEnableTriggered = true
     if MS.Diagnostics then MS.Diagnostics:Print(AutoEnableText("triggered")) end
     self:Enable()
     return true
+end
+
+-- On a fresh launch the client reports the spanned window a frame before UIParent follows it
+-- (see MS.Transform). Every layout path refuses those metrics (METRICS_NOT_SETTLED); this
+-- looks again a moment later, a bounded number of times per size change, through the same
+-- paths a DISPLAY_SIZE_CHANGED would take. Past the limit the engine simply stays off.
+function MS.Runtime:ScheduleMetricsRetry()
+    self.metricsWaits = self.metricsWaits + 1
+    if self.metricsRetryScheduled or self.metricsRetries >= self.METRICS_RETRY_LIMIT then return end
+    if type(C_Timer) ~= "table" or type(C_Timer.After) ~= "function" then return end
+    self.metricsRetryScheduled = true
+    self.metricsRetries = self.metricsRetries + 1
+    local scheduled = pcall(C_Timer.After, self.METRICS_RETRY_DELAY, function()
+        self.metricsRetryScheduled = false
+        self:RetryAfterMetrics()
+    end)
+    if not scheduled then self.metricsRetryScheduled = false end
+end
+
+function MS.Runtime:RetryAfterMetrics()
+    if MS.UIParentMode and MS.UIParentMode:IsViewport() then MS.UIParentMode:Settle("METRICS_RETRY") end
+    if self.state == "DISABLED" then self:ConsiderAutoEnable() end
 end
 
 SLASH_MULTISCREENAUTOENABLE1 = "/msautoenable"

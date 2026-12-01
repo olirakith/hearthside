@@ -6,7 +6,9 @@ local MS = _G.MS
 -- and kept account-wide. Everything here is decoration: a portrait that never resolves shows an icon.
 MS.JourneyFaces = { CAP = 600, POLL = .25, TIMEOUT = 3, SPACING = .25, RETRY = 300, STAGE_WAIT = .5,
     TURN_SECONDS = 5, TURN_FROM = -.5, TURN_TO = .5, CHEER_SECONDS = 2.5, HERO_FACING = .35,
-    queue = {}, pending = {}, failed = {}, heroes = setmetatable({}, { __mode = "k" }) }
+    queue = {}, pending = {}, failed = {}, heroes = setmetatable({}, { __mode = "k" }),
+    -- The look the client gives a creature it does not know yet (measured 2026-11-30): never a face.
+    PLACEHOLDER = { [9929] = true } }
 local Faces = MS.JourneyFaces
 
 local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
@@ -40,6 +42,12 @@ local function ValidId(value)
     if not value or value ~= value or value <= 0 or value >= 2147483648 or value ~= math.floor(value) then return nil end
     return value
 end
+
+-- A creature's real look: a valid ID that is not the client's stand-in for an unknown creature.
+local function RealDisplay(value)
+    local id = ValidId(value)
+    if id and not Faces.PLACEHOLDER[id] then return id end
+end
 Faces.ValidId = ValidId
 
 -- The saved cache, cleaned once per table: bad keys or values from an old or corrupt file are dropped.
@@ -57,7 +65,7 @@ function Faces:Store()
     if self.bound ~= store then
         local count, bad = 0, {}
         for key, value in pairs(store) do
-            if ValidId(key) ~= key or not ValidId(value) then bad[#bad + 1] = key else count = count + 1 end
+            if ValidId(key) ~= key or not RealDisplay(value) then bad[#bad + 1] = key else count = count + 1 end
         end
         for _, key in ipairs(bad) do store[key] = nil end
         self.bound, self.count = store, count
@@ -157,7 +165,8 @@ function Faces:Check(serial, polled)
     local current = self.current
     if not current or current.serial ~= serial then return end
     local model = self.model
-    local displayID = model and ValidId(Call(model.GetDisplayInfo, model))
+    -- The stand-in look means the client is still asking the server: keep polling.
+    local displayID = model and RealDisplay(Call(model.GetDisplayInfo, model))
     if displayID then return self:Finish(displayID) end
     if not polled then return end
     current.waited = current.waited + self.POLL
@@ -178,6 +187,8 @@ function Faces:Finish(displayID)
     self:Pump()
 end
 
+function Faces:IsPlaceholder(displayID) return displayID ~= nil and self.PLACEHOLDER[displayID] == true end
+
 function Faces:GetStatus()
     self:Store()
     return { cached = self.count, queued = #self.queue, busy = self.current ~= nil }
@@ -196,7 +207,7 @@ local function ShowIcon(portrait, texture)
 end
 
 local function ShowDisplay(portrait, displayID)
-    displayID = ValidId(displayID)
+    displayID = RealDisplay(displayID)
     if not displayID or type(_G.SetPortraitTextureFromCreatureDisplayID) ~= "function" then return false end
     local face = portrait.face
     pcall(face.SetTexCoord, face, 0, 1, 0, 1)
@@ -286,7 +297,7 @@ Stage.__index = Stage
 
 function Stage:SetDisplay(displayID)
     self:Stop()
-    displayID = ValidId(displayID)
+    displayID = RealDisplay(displayID)
     self.display, self.framed = displayID, false
     self.loadSerial = self.loadSerial + 1
     local model = self.frame

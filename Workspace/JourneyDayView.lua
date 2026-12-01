@@ -170,6 +170,19 @@ function View:Bosses(entry)
     end
     local french = Call(_G.GetLocale) == "frFR"
     local known = MS.JourneyDungeonBosses and entry.id and MS.JourneyDungeonBosses[entry.id]
+    -- A dungeon made of wings: only the wings where a boss fell, nothing before the first.
+    local Dungeons = MS.JourneyDungeons
+    local dungeon = Dungeons and entry.id and Dungeons.list[entry.id]
+    if dungeon and dungeon.names and type(known) == "table" then
+        local wings = {}
+        for encounterID in pairs(beaten) do
+            local wing = Dungeons:Wing(entry.id, encounterID)
+            if wing then wings[wing] = true end
+        end
+        local list2 = Dungeons:Encounters(entry.id, wings)
+        for _, info in ipairs(known) do seen[info[1]] = true end
+        known = list2
+    end
     for _, info in ipairs(type(known) == "table" and known or {}) do
         local id, done = info[1], beaten[info[1]]
         seen[id] = true
@@ -191,7 +204,9 @@ function View:DungeonMeta(entry)
     local since, last = entry.since or entry.at, entry.at
     parts[1] = self:Clock(since) .. " – " .. (entry.done and self:Clock(last) or L.JOURNEY_DAY_IN_PROGRESS)
     if type(since) == "number" and type(last) == "number" and last > since then parts[#parts + 1] = self:Duration(last - since) end
-    local total = tonumber(entry.total) or #self:Bosses(entry)
+    local Dungeons = MS.JourneyDungeons
+    local winged = Dungeons and entry.id and Dungeons.list[entry.id] and Dungeons.list[entry.id].names
+    local total = (not winged and tonumber(entry.total)) or #self:Bosses(entry)
     if total > 0 then
         parts[#parts + 1] = string.format(L.JOURNEY_DAY_BOSSES_OF, beaten, total)
     end
