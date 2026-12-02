@@ -5,7 +5,9 @@ local MS = _G.MS
 -- the one-screen window) and only when the player turned it on. While it shows, the game's chat
 -- is hidden on the game screen and its own edit box is moved into the panel; Stop gives
 -- everything back. The player's tabs come from JourneyChatTabs.
+-- fresh: tabs that got a message the player has not seen yet (keyed by the tab's own table).
 MS.JourneyChatView = { tabIndex = 1, unread = 0, shown = false, heights = { 150, 220, 300 },
+    fresh = setmetatable({}, { __mode = "k" }),
     collapsedHeight = 36, headerHeight = 30, inputHeight = 30, pad = 18, searchWidth = 180 }
 local View = MS.JourneyChatView
 
@@ -52,6 +54,48 @@ local function Short(text)
     return (tostring(text or ""):gsub("\n", " "))
 end
 
+-- A small green dot: "something new here".
+local function Dot()
+    local color = Style().colors.success
+    return string.format("|cff%02x%02x%02x•|r", color[1] * 255, color[2] * 255, color[3] * 255)
+end
+
+-- The game's new-message glow under a tab, pulsing as the game's own chat tabs do (one second
+-- up, one down) until the tab is opened.
+local GLOW = "Interface\\ChatFrame\\ChatFrameTab-NewMessage"
+
+local function Glow(button)
+    local glow = button:CreateTexture(nil, "BACKGROUND")
+    glow:SetTexture(GLOW)
+    if glow.SetBlendMode then glow:SetBlendMode("ADD") end
+    local gold = Style().colors.gold
+    glow:SetVertexColor(gold[1], gold[2], gold[3])
+    glow:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", -12, -2)
+    glow:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 12, -2)
+    glow:SetHeight(26)
+    glow:Hide()
+    if type(glow.CreateAnimationGroup) == "function" then
+        local pulse = glow:CreateAnimationGroup()
+        pulse:SetLooping("BOUNCE")
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(.2)
+        fade:SetToAlpha(1)
+        fade:SetDuration(1)
+        if fade.SetSmoothing then fade:SetSmoothing("IN_OUT") end
+        glow.pulse = pulse
+    end
+    button.glow = glow
+end
+
+local function SetGlow(button, on)
+    local glow = button and button.glow
+    if not glow then return end
+    glow:SetShown(on)
+    local pulse = glow.pulse
+    if not pulse then return end
+    if on and not pulse:IsPlaying() then pulse:Play() elseif not on and pulse:IsPlaying() then pulse:Stop() end
+end
+
 -- The current tab (the first one if the chosen one was removed).
 function View:Tab()
     local count = Tabs():Count()
@@ -75,6 +119,7 @@ function View:TabButton(index)
     Style():Body(button.label, "BODY", "textSecondary")
     button.label:SetPoint("LEFT", button, "LEFT", 0, 1)
     button.label:SetWordWrap(false)
+    Glow(button)
     button.rule = button:CreateTexture(nil, "ARTWORK")
     button.rule:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
     button.rule:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
@@ -111,6 +156,7 @@ function View:Create(parent)
     self.searchButton = ActionButton(frame, function() View:OpenSearch() end)
     -- One menu button instead of the tab words when they do not fit.
     self.tabMenu = ActionButton(frame, function() View:OpenTabList() end)
+    Glow(self.tabMenu)
     if self.tabMenu.RegisterForClicks then self.tabMenu:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     self.tabMenu:SetScript("OnClick", function(_, mouse)
         if mouse == "RightButton" then View:OpenTabMenu(View.tabIndex) else View:OpenTabList() end
@@ -351,6 +397,7 @@ function View:Layout(rect)
             self.searchButton:SetPoint("RIGHT", self.copyButton, "LEFT", -8, 0)
             rightEdge = rightEdge + searchWidth
         end
+        self:Seen()
         local x = pad + (self.title:GetStringWidth() or 80) + 26
         self:LayoutTabs(x, rect.width - rightEdge - 16, top)
         self.messages:ClearAllPoints()
@@ -370,11 +417,11 @@ end
 
 -- The tab words when they fit between the title and the buttons, else one menu button.
 function View:LayoutTabs(x, right, top)
-    local L, list = MS.L, Tabs():List()
+    local x0, list = x, Tabs():List()
     local widths, total = {}, 0
     for index, tab in ipairs(list) do
         local button = self:TabButton(index)
-        button.label:SetText(Tabs():Name(tab))
+        button.label:SetText(self:TabLabel(index, tab))
         widths[index] = (button.label:GetStringWidth() or 60) + 4
         total = total + widths[index] + 22
     end
@@ -390,14 +437,17 @@ function View:LayoutTabs(x, right, top)
             x = x + widths[index] + 22
         end
     end
+    self.tabsArea = { x0, right, top }
     self.tabMenu:SetShown(not fits)
     if not fits then
-        local label = Tabs():Name(self:Tab()) .. (self.unread > 0 and ("  " .. self.unread) or "") .. "  ›"
+        local label = Tabs():Name(self:Tab()) .. (self.unread > 0 and ("  " .. self.unread) or "")
+            .. (self:OtherFresh() and ("  " .. Dot()) or "") .. "  ›"
         local width = math.max(80, math.min(right - x, (Fit(self.tabMenu, label, 22))))
         self.tabMenu:SetWidth(math.max(60, width))
         self.tabMenu:ClearAllPoints()
         self.tabMenu:SetPoint("LEFT", self.frame, "TOPLEFT", x, -top / 2)
     end
+    SetGlow(self.tabMenu, not fits and self:OtherFresh())
     self.tabsFit = fits
 end
 
@@ -406,24 +456,90 @@ function View:Dock()
     if self.shown and self.inputStrip then MS.JourneyNativeChat:Dock(self.inputStrip, self.pad, 1, self.pad) end
 end
 
+-- The tab's word, with the unread whispers count or the new-message dot.
+function View:TabLabel(index, tab)
+    local name = Tabs():Name(tab)
+    if index == self.tabIndex then return name end
+    if self.unread > 0 and Tabs():ShowsWhispers(tab) then return name .. "  " .. self.unread end
+    if self.fresh[tab] then return name .. "  " .. Dot() end
+    return name
+end
+
 function View:StyleTabs()
     local current = self.tabIndex
     for index, button in ipairs(self.tabButtons or {}) do
         local tab = Tabs():Get(index)
         if tab then
             local active = index == current
-            Style():Text(button.label, active and "gold" or button.hovered and "textPrimary" or "textSecondary")
+            local fresh = not active and self.fresh[tab] == true
+            Style():Text(button.label, active and "gold" or (fresh or button.hovered) and "textPrimary" or "textSecondary")
             button.rule:SetShown(active)
-            local name = Tabs():Name(tab)
-            if self.unread > 0 and not active and Tabs():ShowsWhispers(tab) then name = name .. "  " .. self.unread end
-            button.label:SetText(name)
+            SetGlow(button, fresh and button:IsShown())
+            button.label:SetText(self:TabLabel(index, tab))
         end
     end
+end
+
+-- New messages ---------------------------------------------------------------------------------
+
+-- Lines the player wrote (or a separator) never light a tab.
+local function Own(line)
+    if line.separator then return true end
+    if type(line.chatType) == "string" and line.chatType:find("_INFORM$") then return true end
+    local me = type(_G.UnitGUID) == "function" and _G.UnitGUID("player") or nil
+    return me ~= nil and line.guid == me
+end
+
+-- The tab the player is reading: the current one, panel open.
+function View:Reading(index)
+    return self.shown and not self:Collapsed() and index == self.tabIndex
+end
+
+-- Lights every tab, but the one being read, that shows this line. True when one changed.
+function View:MarkFresh(line)
+    if type(line) ~= "table" or Own(line) then return false end
+    local changed = false
+    for index, tab in ipairs(Tabs():List()) do
+        if not self.fresh[tab] and not self:Reading(index) and MS.JourneyChat:Shows(tab, line) then
+            self.fresh[tab] = true
+            changed = true
+        end
+    end
+    return changed
+end
+
+function View:IsFresh(index)
+    local tab = Tabs():Get(index)
+    return tab ~= nil and self.fresh[tab] == true
+end
+
+-- A tab other than the current one holds something new (for the narrow header's menu button).
+function View:OtherFresh()
+    for index, tab in ipairs(Tabs():List()) do
+        if index ~= self.tabIndex and self.fresh[tab] then return true end
+    end
+    return false
+end
+
+-- The tab being read is seen.
+function View:Seen()
+    if not self.shown or self:Collapsed() then return end
+    local tab = self:Tab()
+    if tab then self.fresh[tab] = nil end
+end
+
+-- Words and marks again, without redrawing the messages.
+function View:RefreshTabs()
+    if self.frame and self.tabsArea and not self:Collapsed() then
+        self:LayoutTabs(self.tabsArea[1], self.tabsArea[2], self.tabsArea[3])
+    end
+    self:StyleTabs()
 end
 
 function View:SetTab(index)
     self.tabIndex = index
     if self:SeesWhispers() then self.unread = 0 end
+    self:Seen()
     if self.rect then self:Layout(self.rect) end
 end
 
@@ -433,7 +549,8 @@ function View:OpenTabList()
     if not menu then return end
     local actions = {}
     for index, tab in ipairs(Tabs():List()) do
-        actions[#actions + 1] = { label = Tabs():Name(tab), run = function() View:SetTab(index) end }
+        local label = Tabs():Name(tab) .. (index ~= self.tabIndex and self.fresh[tab] and ("  " .. Dot()) or "")
+        actions[#actions + 1] = { label = label, run = function() View:SetTab(index) end }
     end
     menu:Open({ owner = "JOURNEY_CHAT_TABS", actions = actions })
 end
@@ -567,11 +684,13 @@ function View:OnChat(what, line)
     if not self.shown then return end
     local Chat = MS.JourneyChat
     if what == "LINE" then
+        local marks = self:MarkFresh(line)
         if line.whisper and line.chatType ~= "WHISPER_INFORM" and line.chatType ~= "BN_WHISPER_INFORM"
             and not self:SeesWhispers() then
             self.unread = self.unread + 1
-            if self.tabsFit == false and self.rect then self:Layout(self.rect) else self:StyleTabs() end
+            marks = true
         end
+        if marks then self:RefreshTabs() end
         if not self:Collapsed() and Chat:Shows(self:Tab(), line) then
             if self:Query() then self:Redraw()
             else self.messages:AddMessage(Chat:Display(line), Chat:Color(line)) end

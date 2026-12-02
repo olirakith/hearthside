@@ -6,7 +6,7 @@ local MS = _G.MS
 -- player's own note. Hidden, it only notes that its data went stale; shown, it reads the lists.
 MS.JourneyContactsView = { visible = false, dirty = true, filter = "ALL", query = "", ROW = 46, HEAD = 30,
     folded = { OFFLINE = true, OTHER = true }, refreshCount = 0, MATES_SHOWN = 8 }
-local FOLDABLE = { OFFLINE = true, OTHER = true, MATES = true }
+local FOLDABLE = { OFFLINE = true, OTHER = true, MATES = true, ASIDE = true }
 local View = MS.JourneyContactsView
 local Style = MS.JourneyUIStyle
 local Contacts = MS.JourneyContacts
@@ -324,6 +324,10 @@ function View:CreateCard(parent)
         { key = "INVITE", run = function() Contacts:Invite(View.selected) end },
         { key = "MAP", run = function() Contacts:ShowOnMap(View.selected) end },
         { key = "FRIEND", run = function() if Contacts:AddFriend(View.selected) then View:Invalidate() end end },
+        { key = "ASIDE", run = function()
+            local contact = View.selected
+            if contact and Contacts:SetAside(contact, not contact.aside) then View:Refresh() end
+        end },
     }
     for index, action in ipairs(actions) do
         local button = Button(card, action.run)
@@ -464,6 +468,8 @@ function View:Refresh()
     -- What the player folds stays folded, across sessions.
     local store = Contacts:Store()
     if type(store.folded) ~= "table" then store.folded = { OFFLINE = true, OTHER = true } end
+    -- The set aside start folded away.
+    if store.folded.ASIDE == nil then store.folded.ASIDE = true end
     self.folded = store.folded
     self.dirty = false
     self:Render()
@@ -486,8 +492,8 @@ function View:Render()
     end
     local online, near = 0, 0
     for _, contact in ipairs(self.contacts) do
-        if contact.online then online = online + 1 end
-        if contact.near then near = near + 1 end
+        if contact.online and not contact.aside then online = online + 1 end
+        if contact.near and not contact.aside then near = near + 1 end
     end
     local unread = Contacts:Unread()
     self.summary:SetText((near > 0 and string.format(L().CONTACTS_SUMMARY_NEAR, online, near)
@@ -508,7 +514,8 @@ function View:Render()
         end
         if not still then self.selected = nil end
     end
-    if not self.selected and self.groups[1] and (self.groups[1].group == "NEAR" or self.groups[1].group == "ONLINE") then
+    if not self.selected and self.groups[1] and (self.groups[1].group == "NEAR" or self.groups[1].group == "ONLINE")
+        and not self.groups[1].list[1].aside then
         self.selected = self.groups[1].list[1]
     end
     self:PaintRows()
@@ -538,7 +545,7 @@ function View:PaintRows()
         end
         if head.foldable then label = (folded and "+  " or "-  ") .. label end
         head.label:SetText(label)
-        Style:Text(head.label, group.group == "OTHER" and "textSecondary" or "gold")
+        Style:Text(head.label, (group.group == "OTHER" or group.group == "ASIDE") and "textSecondary" or "gold")
         head.count:SetText(tostring(#group.list))
         head:ClearAllPoints(); head:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -y); head:SetWidth(width)
         head:Show()
@@ -626,7 +633,8 @@ function View:PaintRow(row, contact, width)
         or contact.dnd and "Interface\\FriendsFrame\\StatusIcon-DnD"
         or contact.afk and "Interface\\FriendsFrame\\StatusIcon-Away" or "Interface\\FriendsFrame\\StatusIcon-Online")
     row.name:SetText(contact.name or contact.accountName or "?")
-    if contact.online and not contact.other then row.name:SetTextColor(ClassColor(contact.class))
+    if contact.aside then row.icon:SetDesaturated(true); row.icon:SetAlpha(.5) end
+    if contact.online and not contact.other and not contact.aside then row.name:SetTextColor(ClassColor(contact.class))
     else Style:Text(row.name, "textSecondary") end
     local who, where = self:Who(contact), self:Where(contact)
     row.sub:SetText(who ~= "" and (who .. "  ·  " .. where) or where)
@@ -641,6 +649,10 @@ end
 
 function View:Facts(contact)
     local lines = {}
+    if contact.aside then
+        lines[#lines + 1] = L().CONTACTS_FACT_ASIDE
+        if Contacts:IgnoredByAside(contact) then lines[#lines + 1] = L().CONTACTS_FACT_IGNORED end
+    end
     if contact.other then
         lines[#lines + 1] = self:Where(contact)
     elseif contact.companion then
@@ -855,10 +867,15 @@ function View:PaintCard()
         INVITE = Contacts:CanInvite(contact),
         MAP = Contacts:MapOf(contact) ~= nil,
         FRIEND = Contacts:CanAddFriend(contact),
+        ASIDE = true,
     }
     local column = math.floor((width - 40 - 8) / 2)
     local slot = 0
     for _, button in ipairs(card.actions) do
+        if button.key == "ASIDE" then
+            button.label:SetText(contact.aside and L().CONTACTS_ACTION_BACK
+                or Contacts:CanIgnore(contact) and L().CONTACTS_ACTION_ASIDE_IGNORE or L().CONTACTS_ACTION_ASIDE)
+        end
         local on = enabled[button.key] and true or false
         -- Adding as a friend only shows when it applies; the others stay, dimmed.
         if button.key == "FRIEND" and not on then button:Hide()

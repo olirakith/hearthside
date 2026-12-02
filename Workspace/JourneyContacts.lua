@@ -111,7 +111,7 @@ function C:Prune()
     local people, list = self:Store().people, {}
     for key, person in pairs(people) do
         if type(person) ~= "table" then people[key] = nil
-        elseif not person.note then list[#list + 1] = { key = key, seen = tonumber(person.seen) or 0 } end
+        elseif not person.note and not person.aside then list[#list + 1] = { key = key, seen = tonumber(person.seen) or 0 } end
     end
     local extra = 0
     for _ in pairs(people) do extra = extra + 1 end
@@ -293,6 +293,7 @@ function C:Collect()
         entry.note = self:Note(entry)
         entry.tags = self:Tags(entry)
         entry.route = self:Route(key)
+        entry.aside = self:Aside(entry) or nil
         if entry.name then contacts[#contacts + 1] = entry end
     end
     -- Companions of the road in none of the lists: the most recent ones.
@@ -307,12 +308,29 @@ function C:Collect()
         end
     end
     table.sort(mates, function(a, b) return (a.route.last or 0) > (b.route.last or 0) end)
-    for index = 1, math.min(#mates, self.mateShown) do
-        mates[index].note = self:Note(mates[index])
-        mates[index].tags = self:Tags(mates[index])
-        contacts[#contacts + 1] = mates[index]
+    local listed = {}
+    for index, mate in ipairs(mates) do
+        mate.aside = self:Aside(mate) or nil
+        -- Set aside ones always stay listed: bringing them back must remain possible.
+        if index <= self.mateShown or mate.aside then
+            mate.note = self:Note(mate)
+            mate.tags = self:Tags(mate)
+            contacts[#contacts + 1] = mate
+            listed[mate.key] = true
+        end
     end
-    for _, entry in ipairs(hidden) do entry.note = self:Note(entry); entry.tags = self:Tags(entry) end
+    -- Characters set aside that no list shows any more (left the guild, removed as a friend).
+    for key, person in pairs(self:Store().people) do
+        if type(person) == "table" and person.aside and not byKey[key] and not listed[key] and key ~= mine
+            and not key:find("^bn:") and Text(person.name) then
+            contacts[#contacts + 1] = { key = key, noteKey = key, name = person.name, class = person.class,
+                level = tonumber(person.level), address = Address(person.name), aside = true,
+                note = person.note, tags = self:Tags({ noteKey = key }) }
+        end
+    end
+    for _, entry in ipairs(hidden) do
+        entry.note, entry.tags, entry.aside = self:Note(entry), self:Tags(entry), self:Aside(entry) or nil
+    end
     -- What this session saw, for the next comparison.
     local session = self.session
     session.online, session.seeded = {}, true
@@ -367,7 +385,7 @@ end
 
 -- Called for each online contact before the memory of them is updated.
 function C:Notice(entry, known)
-    if self:NewsOff() then return end
+    if self:NewsOff() or self:Aside(entry) then return end
     local session = self.session
     if entry.level and tonumber(known.level) and entry.level > tonumber(known.level) then self:AddNews(entry, "LEVEL") end
     if session.seeded and not session.online[entry.key] then self:AddNews(entry, "ONLINE") end
@@ -403,6 +421,84 @@ function C.Sentence(item)
         return string.format((item.level or 0) >= top and L.CONTACTS_NEWS_LEVEL_TOP or L.CONTACTS_NEWS_LEVEL, item.level or 0)
     end
     return L.CONTACTS_NEWS_ONLINE
+end
+
+-- Set aside ------------------------------------------------------------------------------------
+-- People the player would rather not see ("ça ne matche pas"): they leave the groups for a folded
+-- group of their own and bring no news. A character (not a Battle.net friend, whom the game
+-- cannot ignore by name) also goes on the game's ignore list, and comes off it when brought back,
+-- unless the player had ignored them before.
+
+function C:Aside(contact)
+    local person = contact and self:Person(contact.noteKey)
+    return person ~= nil and person.aside ~= nil
+end
+
+function C:CanIgnore(contact)
+    local list = _G.C_FriendList
+    return contact ~= nil and not contact.bnet and not contact.other and contact.address ~= nil
+        and type(list) == "table" and type(list.AddIgnore) == "function"
+end
+
+-- Where a character sits on the game's ignore list: its index and the name as the game wrote
+-- it, false when absent, nil when the list cannot be read. The game keeps "First Surname" where
+-- Hearthside ignores "First-Surname", so names are compared by key, never as typed.
+local function IgnoreEntry(contact)
+    local list = _G.C_FriendList
+    if type(list) ~= "table" or type(list.GetNumIgnores) ~= "function" or type(list.GetIgnoreName) ~= "function" then
+        return nil
+    end
+    local fellows = Fellows()
+    local Key = fellows and fellows.Key or function(name) return Text(name) and Text(name):lower() end
+    local wanted = Key(contact.address or contact.name)
+    local count = tonumber(First(list.GetNumIgnores)) or 0
+    for index = 1, math.min(count, 200) do
+        local name = Text(First(list.GetIgnoreName, index))
+        if name and Key(name) == wanted then return index, name end
+    end
+    return false
+end
+
+function C:SetAside(contact, on)
+    if not contact or not contact.noteKey then return false end
+    on = on == true
+    local key = contact.noteKey
+    local person = self:Person(key, on)
+    if not person then return false end
+    local list = _G.C_FriendList
+    if on then
+        person.aside = Now()
+        -- A character's entry keeps who they are, to list them once no game list does.
+        if not key:find("^bn:") then person.name, person.class = person.name or contact.name, person.class or contact.class end
+        -- Someone the player ignored already stays theirs: never taken off when brought back.
+        if self:CanIgnore(contact) and not IgnoreEntry(contact) and pcall(list.AddIgnore, contact.address) then
+            person.ignored = true
+        end
+        -- Their news go with them.
+        local news = self:News()
+        for index = #news, 1, -1 do
+            if news[index].key == contact.key then table.remove(news, index) end
+        end
+    else
+        if person.ignored and contact.address and type(list) == "table" then
+            local index, name = IgnoreEntry(contact)
+            if index and type(list.DelIgnoreByIndex) == "function" then pcall(list.DelIgnoreByIndex, index)
+            elseif index ~= false and type(list.DelIgnore) == "function" then pcall(list.DelIgnore, name or contact.address) end
+        end
+        person.aside, person.ignored = nil, nil
+        if not person.note and not person.tags and not person.seen and not person.char and not person.mate then
+            self:Store().people[key] = nil
+        end
+    end
+    contact.aside = on or nil
+    self.version = self.version + 1
+    return true
+end
+
+-- Ignored on the game's list because Hearthside put them there.
+function C:IgnoredByAside(contact)
+    local person = contact and self:Person(contact.noteKey)
+    return person ~= nil and person.aside ~= nil and person.ignored == true
 end
 
 -- Tags: the player's own words for a person, comma separated ("groupe du jeudi, forgeron").
@@ -542,9 +638,10 @@ end
 
 -- Grouping, search and filters ---------------------------------------------------------------
 
-C.GROUPS = { "NEAR", "ONLINE", "MATES", "OFFLINE", "OTHER" }
+C.GROUPS = { "NEAR", "ONLINE", "MATES", "OFFLINE", "OTHER", "ASIDE" }
 
 function C.GroupOf(contact)
+    if contact.aside then return "ASIDE" end
     if contact.other then return "OTHER" end
     if contact.companion then return "MATES" end
     if not contact.online then return "OFFLINE" end

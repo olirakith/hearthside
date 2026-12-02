@@ -1,5 +1,29 @@
 # Hearthside
 
+## 0.3.0-beta.7
+
+*(Français plus bas.)*
+
+### Chat
+- A tab that gets a new message now glows, like the game's own chat tabs, until you open it. A green dot marks it too. Asked by a tester, thank you!
+
+### Contacts
+- Set aside: a button on the card moves a player you would rather not see into a folded **Set aside** group, and their news stop.
+- A character set aside is also put on the game's ignore list. **Bring back** takes them off it again, unless you had ignored them yourself before. Battle.net friends are only set aside.
+
+---
+
+## 0.3.0-beta.7 (français)
+
+### Discussion
+- Un onglet qui reçoit un nouveau message s'illumine maintenant, comme les onglets du chat du jeu, jusqu'à ce que vous l'ouvriez. Un point vert le signale aussi. Une demande d'un testeur, merci !
+
+### Contacts
+- Écarter : un bouton de la fiche range un joueur que vous préférez ne plus voir dans un groupe **Écartés** replié, et ses nouvelles s'arrêtent.
+- Un personnage écarté est aussi ajouté à la liste d'ignorés du jeu. **Remettre dans mes contacts** l'en retire, sauf si vous l'aviez ignoré vous-même avant. Les amis Battle.net sont seulement écartés.
+
+---
+
 ## 0.3.0-beta.6
 
 *(Français plus bas.)*
